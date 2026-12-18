@@ -37,6 +37,7 @@ import com.example.model.ThumbnailProject
 import com.example.model.ThumbnailTemplate
 import com.example.model.Transform3D
 import com.example.model.TransformTool
+import com.example.model.WeatherMode
 import com.example.model.WorldEditAction
 import com.example.model.WorldEditTool
 import com.example.render3d.Math3D
