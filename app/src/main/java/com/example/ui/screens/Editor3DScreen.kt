@@ -390,7 +390,7 @@ fun Editor3DScreen(
 @Composable
 private fun ViewportWithOverlays(
     viewModel: StudioViewModel,
-    editor: com.example.ui.EditorUiState,
+    editor: com.example.ui.EditorState,
     project: com.example.model.ThumbnailProject?,
     selectedObj: SceneObject?,
     onOpenAddModel: () -> Unit,
