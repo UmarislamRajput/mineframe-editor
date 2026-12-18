@@ -734,6 +734,18 @@ private fun PoseInspectorPanel(
             item { ChipOption("Ground", false) { viewModel.snapSelectedObjectToGround() } }
         }
 
+        val availableSkins by viewModel.skins.collectAsStateWithLifecycle()
+        if (availableSkins.isNotEmpty()) {
+            Text("Quick Skin Swap", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(availableSkins) { skin ->
+                    ChipOption(skin.name, selectedObj.skinId == skin.id) {
+                        viewModel.setCharacterSkin(skin)
+                    }
+                }
+            }
+        }
+
         Text("Body Part", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(BodyPart.entries) { part ->

@@ -57,6 +57,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import com.example.R
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -216,6 +218,29 @@ fun ChunkSelectorScreen(
 
     val availableSet = remember(world.id) { world.chunkCoords.toHashSet() }
     val selectedSet = remember(selectedChunks) { selectedChunks.toHashSet() }
+    val visibleStructures = remember(world.id, world.seed, panOffset, zoomPx, canvasSize) {
+        val seed = world.seed
+        if (seed == null || canvasSize.width <= 1 || canvasSize.height <= 1 || zoomPx <= 1f) {
+            emptyList()
+        } else {
+            val originX = canvasSize.width * 0.5f + panOffset.x - anchorChunkX * zoomPx
+            val originZ = canvasSize.height * 0.5f + panOffset.y - anchorChunkZ * zoomPx
+            val minCx = floor((-originX) / zoomPx).toInt() - 2
+            val maxCx = floor((canvasSize.width - originX) / zoomPx).toInt() + 2
+            val minCz = floor((-originZ) / zoomPx).toInt() - 2
+            val maxCz = floor((canvasSize.height - originZ) / zoomPx).toInt() + 2
+            MinecraftSeedWorldGenerator.findStructuresInRange(
+                seed, world.seedGenMode(), minCx, maxCx, minCz, maxCz
+            )
+        }
+    }
+    val structurePaint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textAlign = android.graphics.Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+    }
 
     // Determine currently inspected (or map-center) world coordinates and terrain swatch
     val activeWorldXZ = remember(inspectedBlock, zoomPx, panOffset, anchorChunkX, anchorChunkZ) {
@@ -581,6 +606,23 @@ fun ChunkSelectorScreen(
                             lineTo(c.x + rad * 0.45f, c.y - rad * 0.30f)
                         }
                         drawPath(checkPath, color = Color(0xFF04180B), style = Stroke(width = 2.6f))
+                    }
+
+                    // Chunkbase-style Structure Pins
+                    for (pin in visibleStructures) {
+                        val sx = originX + (pin.chunkX + 0.5f) * tilePx
+                        val sz = originZ + (pin.chunkZ + 0.5f) * tilePx
+                        if (sx < -24f || sx > size.width + 24f || sz < -24f || sz > size.height + 24f) continue
+                        val pinRadius = (tilePx * 0.24f).coerceIn(10f, 18f)
+                        val center = Offset(sx, sz)
+                        drawCircle(Color(0xDD101414), radius = pinRadius + 2f, center = center)
+                        drawCircle(Color(pin.type.colorArgb), radius = pinRadius, center = center)
+                        drawCircle(Color.White, radius = pinRadius, center = center, style = Stroke(width = 2f))
+                        drawIntoCanvas { canvas ->
+                            structurePaint.textSize = pinRadius * 1.15f
+                            val yOffset = (structurePaint.descent() + structurePaint.ascent()) * 0.5f
+                            canvas.nativeCanvas.drawText(pin.type.badge, sx, sz - yOffset, structurePaint)
+                        }
                     }
 
                     // World Spawn Compass Marker (matching Screenshots 2 & 3)
