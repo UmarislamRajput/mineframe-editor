@@ -1,0 +1,6 @@
+{
+  "name": "MineFrame Editor",
+  "description": "Real 3D Minecraft world importer, chunk selector, character skin poser, world editor, and thumbnail studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

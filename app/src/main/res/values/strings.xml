@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">MineFrame Editor</string>
+    <string name="brand_title">MineFrame</string>
+    <string name="brand_subtitle">Editor</string>
+    <string name="home_tagline">Create stunning Minecraft thumbnails</string>
+    <string name="my_worlds_title">My Worlds</string>
+    <string name="my_worlds_subtitle">Select Your Minecraft World</string>
+    <string name="upload_world_title">Upload World</string>
+    <string name="upload_world_subtitle">Import MCWorld File</string>
+    <string name="quick_tools">Quick Tools</string>
+    <string name="see_all">See All</string>
+    <string name="select_chunks">Select Chunks</string>
+    <string name="choose_up_to_5_chunks">Choose up to 5 chunks</string>
+    <string name="max_chunks_warning">You can select a maximum of 5 chunks.</string>
+    <string name="load_into_3d">Next</string>
+    <string name="editor_3d_title">3D Editor</string>
+    <string name="add_3d_model_title">Add 3D Model</string>
+    <string name="world_editor_title">World Editor</string>
+    <string name="skin_editor_title">Skin Editor</string>
+    <string name="create_thumbnail_title">Create Thumbnail</string>
+    <string name="generate_thumbnail">Generate Thumbnail</string>
+</resources>
