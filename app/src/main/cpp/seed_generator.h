@@ -33,16 +33,25 @@ enum BlockId : int16_t {
     BLOCK_GRASS = 1,
     BLOCK_DIRT = 2,
     BLOCK_STONE = 3,
+    BLOCK_COBBLESTONE = 4,
     BLOCK_OAK_LOG = 5,
+    BLOCK_OAK_PLANKS = 6,
     BLOCK_OAK_LEAVES = 7,
+    BLOCK_GLASS = 8,
     BLOCK_SAND = 9,
     BLOCK_WATER = 11,
+    BLOCK_LAVA = 12,
     BLOCK_COAL_ORE = 13,
     BLOCK_IRON_ORE = 14,
+    BLOCK_GOLD_ORE = 15,
     BLOCK_DIAMOND_ORE = 16,
     BLOCK_BEDROCK = 19,
     BLOCK_SNOW = 20,
     BLOCK_ICE = 21,
+    BLOCK_STONE_BRICKS = 23,
+    BLOCK_OBSIDIAN = 24,
+    BLOCK_NETHERRACK = 25,
+    BLOCK_GLOWSTONE = 26,
     BLOCK_BIRCH_LOG = 27,
     BLOCK_BIRCH_LEAVES = 7,
     BLOCK_SPRUCE_LOG = 29,
@@ -50,8 +59,17 @@ enum BlockId : int16_t {
     BLOCK_SANDSTONE = 31,
     BLOCK_TERRACOTTA = 32,
     BLOCK_DEEPSLATE = 33,
+    BLOCK_CRAFTING_TABLE = 34,
+    BLOCK_MOSSY_COBBLE = 37,
+    BLOCK_GOLD_BLOCK = 48,
+    BLOCK_DIAMOND_BLOCK = 50,
+    BLOCK_POPPY = 53,
+    BLOCK_TORCH = 54,
+    BLOCK_DARK_OAK_LOG = 55,
+    BLOCK_DARK_OAK_PLANKS = 56,
     BLOCK_CHERRY_LOG = 5,
-    BLOCK_CHERRY_LEAVES = 57
+    BLOCK_CHERRY_LEAVES = 57,
+    BLOCK_PINK_PETALS = 58
 };
 
 constexpr int SEED_SEA_LEVEL = 62;
@@ -78,7 +96,7 @@ void render2DPreviewPixels(int64_t seed, SeedMode mode, int32_t cx, int32_t cz, 
 void generateChunkBlocks(int64_t seed, SeedMode mode, int32_t cx, int32_t cz, std::vector<int16_t>& outBlocks);
 
 // Chunkbase-style structure finder: returns flat [type, cx, cz, ...]
-// Types: 0=Village, 1=Outpost, 2=RuinedPortal, 3=DesertTemple, 4=Mansion, 5=Monument, 6=Stronghold, 7=AncientCity, 8=TrialChambers
+// Every returned structure pin corresponds to an actual 3D structure built in generateChunkBlocks.
 std::vector<int32_t> findStructuresInRange(int64_t seed, SeedMode mode, int32_t minCx, int32_t maxCx, int32_t minCz, int32_t maxCz);
 
 } // namespace mineframe

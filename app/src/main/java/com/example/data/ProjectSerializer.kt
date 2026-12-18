@@ -119,6 +119,9 @@ object ProjectSerializer {
                 .put("skinId", o.skinId)
                 .put("slimModel", o.slimModel)
                 .put("showOuterLayer", o.showOuterLayer)
+                .put("lightPower", o.lightPower.toDouble())
+                .put("lightColorArgb", o.lightColorArgb)
+                .put("customModelPath", o.customModelPath)
                 .put("posePreset", o.posePreset.name)
                 .put("heldItem", o.heldItem?.name)
                 .put("transform", JSONObject()
@@ -251,6 +254,9 @@ object ProjectSerializer {
                             skinId = jo.optString("skinId", "steve"),
                             slimModel = jo.optBoolean("slimModel", false),
                             showOuterLayer = jo.optBoolean("showOuterLayer", true),
+                            lightPower = jo.optDouble("lightPower", 10.0).toFloat(),
+                            lightColorArgb = jo.optInt("lightColorArgb", 0xFFFFE599.toInt()),
+                            customModelPath = jo.optString("customModelPath").takeIf { it.isNotBlank() && it != "null" },
                             posePreset = runCatching { PosePreset.valueOf(jo.optString("posePreset")) }.getOrDefault(PosePreset.IDLE),
                             heldItem = jo.optString("heldItem").takeIf { it.isNotBlank() && it != "null" }?.let { runCatching { ItemType.valueOf(it) }.getOrNull() },
                             transform = Transform3D(

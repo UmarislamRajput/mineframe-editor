@@ -22,7 +22,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.model.BodyPart
 import com.example.model.SceneObject
+import com.example.model.SceneObjectType
 import com.example.model.TransformTool
 import com.example.render3d.Math3D
 import com.example.render3d.MinecraftGLRenderer
@@ -45,6 +47,7 @@ fun Viewport3D(
     onZoomPanCamera: (zoomFactor: Float, panX: Float, panY: Float) -> Unit = { _, _, _ -> },
     onTransformSelectedObject: (dx: Float, dy: Float, dz: Float) -> Unit = { _, _, _ -> },
     onSelectObject: (String?) -> Unit = {},
+    onSelectBodyPart: (BodyPart) -> Unit = {},
     onVoxelTap: ((VoxelHit) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -60,6 +63,7 @@ fun Viewport3D(
     val latestOnZoomPan by rememberUpdatedState(onZoomPanCamera)
     val latestOnTransform by rememberUpdatedState(onTransformSelectedObject)
     val latestOnSelectObj by rememberUpdatedState(onSelectObject)
+    val latestOnSelectPart by rememberUpdatedState(onSelectBodyPart)
     val latestOnVoxelTap by rememberUpdatedState(onVoxelTap)
 
     LaunchedEffect(snapshot) {
@@ -92,10 +96,11 @@ fun Viewport3D(
                         if (pressed.isEmpty()) break
 
                         if (pressed.size >= 2) {
-                            val zoom = event.calculateZoom()
+                            val rawZoom = event.calculateZoom()
+                            val smoothZoom = (1f + (rawZoom - 1f) * 0.55f).coerceIn(0.85f, 1.18f)
                             val pan = event.calculatePan()
-                            totalDrag += pan.getDistance() + kotlin.math.abs(zoom - 1f) * 100f
-                            latestOnZoomPan(zoom, pan.x, pan.y)
+                            totalDrag += pan.getDistance() + kotlin.math.abs(rawZoom - 1f) * 100f
+                            latestOnZoomPan(smoothZoom, pan.x * 0.72f, pan.y * 0.72f)
                             event.changes.forEach { if (it.positionChanged()) it.consume() }
                         } else if (pressed.size == 1) {
                             val ch = pressed[0]
@@ -138,29 +143,68 @@ fun Viewport3D(
                                 val hit = Math3D.raycastVoxels(ray, origin, 180f, solidFn)
                                 if (hit != null) voxelCb(hit)
                             } else {
-                                // Pick nearest SceneObject AABB
+                                // Pick nearest SceneObject AABB (and specific BodyPart for Characters!)
                                 var bestId: String? = null
+                                var bestPart = BodyPart.ALL
                                 var bestDist = Float.MAX_VALUE
                                 for (obj in latestSnapshot.objects) {
                                     val t = obj.transform
-                                    val hw = 0.65f * maxOf(t.scaleX, t.scaleZ)
-                                    val baseH = when (obj.type) {
-                                        com.example.model.SceneObjectType.BLOCK,
-                                        com.example.model.SceneObjectType.ITEM -> 1.05f
-                                        else -> 1.9f
-                                    }
-                                    val h = baseH * t.scaleY
-                                    val dist = Math3D.rayIntersectsAabb(
-                                        ray,
-                                        Vec3(t.posX - hw, t.posY, t.posZ - hw),
-                                        Vec3(t.posX + hw, t.posY + h, t.posZ + hw)
-                                    )
-                                    if (dist != null && dist < bestDist) {
-                                        bestDist = dist
-                                        bestId = obj.id
+                                    if (obj.type == SceneObjectType.CHARACTER) {
+                                        val partBoxes = listOf(
+                                            BodyPart.HEAD to Pair(Vec3(-0.32f, 1.50f, -0.32f), Vec3(0.32f, 2.05f, 0.32f)),
+                                            BodyPart.BODY to Pair(Vec3(-0.28f, 0.75f, -0.18f), Vec3(0.28f, 1.50f, 0.18f)),
+                                            BodyPart.RIGHT_ARM to Pair(Vec3(-0.62f, 0.75f, -0.22f), Vec3(-0.26f, 1.52f, 0.22f)),
+                                            BodyPart.LEFT_ARM to Pair(Vec3(0.26f, 0.75f, -0.22f), Vec3(0.62f, 1.52f, 0.22f)),
+                                            BodyPart.RIGHT_LEG to Pair(Vec3(-0.30f, 0.0f, -0.22f), Vec3(0.0f, 0.75f, 0.22f)),
+                                            BodyPart.LEFT_LEG to Pair(Vec3(0.0f, 0.0f, -0.22f), Vec3(0.30f, 0.75f, 0.22f))
+                                        )
+                                        val yawRad = Math.toRadians(-t.rotY.toDouble())
+                                        val cy = cos(yawRad).toFloat()
+                                        val sy = sin(yawRad).toFloat()
+                                        for ((part, box) in partBoxes) {
+                                            val (bMin, bMax) = box
+                                            val rx0 = bMin.x * t.scaleX; val rz0 = bMin.z * t.scaleZ
+                                            val rx1 = bMax.x * t.scaleX; val rz1 = bMax.z * t.scaleZ
+                                            val wx0 = t.posX + minOf(rx0 * cy - rz0 * sy, rx1 * cy - rz1 * sy) - 0.1f
+                                            val wx1 = t.posX + maxOf(rx0 * cy - rz0 * sy, rx1 * cy - rz1 * sy) + 0.1f
+                                            val wz0 = t.posZ + minOf(rx0 * sy + rz0 * cy, rx1 * sy + rz1 * cy) - 0.1f
+                                            val wz1 = t.posZ + maxOf(rx0 * sy + rz0 * cy, rx1 * sy + rz1 * cy) + 0.1f
+                                            val dist = Math3D.rayIntersectsAabb(
+                                                ray,
+                                                Vec3(wx0, t.posY + bMin.y * t.scaleY, wz0),
+                                                Vec3(wx1, t.posY + bMax.y * t.scaleY, wz1)
+                                            )
+                                            if (dist != null && dist < bestDist) {
+                                                bestDist = dist
+                                                bestId = obj.id
+                                                bestPart = part
+                                            }
+                                        }
+                                    } else {
+                                        val hw = 0.65f * maxOf(t.scaleX, t.scaleZ)
+                                        val baseH = when (obj.type) {
+                                            SceneObjectType.BLOCK,
+                                            SceneObjectType.ITEM,
+                                            SceneObjectType.LIGHT -> 1.05f
+                                            else -> 1.9f
+                                        }
+                                        val h = baseH * t.scaleY
+                                        val dist = Math3D.rayIntersectsAabb(
+                                            ray,
+                                            Vec3(t.posX - hw, t.posY, t.posZ - hw),
+                                            Vec3(t.posX + hw, t.posY + h, t.posZ + hw)
+                                        )
+                                        if (dist != null && dist < bestDist) {
+                                            bestDist = dist
+                                            bestId = obj.id
+                                            bestPart = BodyPart.ALL
+                                        }
                                     }
                                 }
                                 latestOnSelectObj(bestId)
+                                if (bestId != null) {
+                                    latestOnSelectPart(bestPart)
+                                }
                             }
                         }
                     }

@@ -1,10 +1,21 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material.icons.filled.Brightness4
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -139,6 +150,40 @@ fun Editor3DScreen(
     val editor by viewModel.editor.collectAsStateWithLifecycle()
     val project = editor.activeProject
     val selectedObj = project?.sceneObjects?.find { it.id == editor.selectedObjectId }
+    val haptic = LocalHapticFeedback.current
+
+    val gallerySkinLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            viewModel.importGallerySkinForSelectedCharacter(uri)
+        }
+    }
+    val customModelLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            viewModel.importCustomModelFromUri(uri)
+        }
+    }
+    val shaderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            viewModel.importCustomShaderFromUri(uri)
+        }
+    }
+    val texturePackLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            viewModel.importTexturePackUri(uri)
+        }
+    }
 
     var activePanel by remember { mutableStateOf(EditorSidePanel.NONE) }
     var showOverflow by remember { mutableStateOf(false) }
@@ -170,7 +215,7 @@ fun Editor3DScreen(
                     val isWhole = editor.selectedBodyPart == BodyPart.ALL || selectedObj?.type != SceneObjectType.CHARACTER
                     when (editor.transformTool) {
                         TransformTool.MOVE -> {
-                            val sens = if (isWhole) 0.035f else 0.012f
+                            val sens = if (isWhole) 0.015f else 0.006f
                             val (wx, wy, wz) = screenDragToWorldDelta(yaw, dx, dy, sens)
                             viewModel.updateSelectedBodyPartTransform { t ->
                                 t.copy(
@@ -183,13 +228,13 @@ fun Editor3DScreen(
                         TransformTool.ROTATE -> {
                             viewModel.updateSelectedBodyPartTransform { t ->
                                 t.copy(
-                                    rotY = (t.rotY + dx * 0.6f) % 360f,
-                                    rotX = (t.rotX + dy * 0.45f).coerceIn(-175f, 175f)
+                                    rotY = (t.rotY + dx * 0.28f) % 360f,
+                                    rotX = (t.rotX + dy * 0.22f).coerceIn(-175f, 175f)
                                 )
                             }
                         }
                         TransformTool.SCALE -> {
-                            val deltaScale = (-dy * 0.008f)
+                            val deltaScale = (-dy * 0.0035f)
                             val minS = if (isWhole) 0.2f else 0.25f
                             val maxS = if (isWhole) 5f else 2.5f
                             viewModel.updateSelectedBodyPartTransform { t ->
@@ -200,7 +245,14 @@ fun Editor3DScreen(
                         TransformTool.SELECT -> {}
                     }
                 },
-                onSelectObject = { viewModel.selectObject(it) }
+                onSelectObject = {
+                    if (it != null) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.selectObject(it)
+                },
+                onSelectBodyPart = { part ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.selectBodyPart(part)
+                }
             )
 
             // Composition Guides Overlay
@@ -288,10 +340,35 @@ fun Editor3DScreen(
                     EmeraldGlowButton(
                         text = "+ Add",
                         icon = Icons.Default.Add,
-                        onClick = onOpenAddModel,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenAddModel()
+                        },
                         testTag = "editor_add_object_button"
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
+                    CircleIconButton(
+                        icon = Icons.Default.Brightness4,
+                        contentDescription = "Day / Night",
+                        active = project?.lighting?.preset == LightingPreset.NIGHT,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.toggleDayNight()
+                        },
+                        size = 38.dp
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    CircleIconButton(
+                        icon = Icons.Default.CloudQueue,
+                        contentDescription = "Weather",
+                        active = project?.lighting?.weather != WeatherMode.CLEAR,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.cycleWeather()
+                        },
+                        size = 38.dp
+                    )
+                    Spacer(Modifier.width(6.dp))
                     EmeraldGlowButton(
                         text = "Export",
                         icon = Icons.Default.RocketLaunch,
@@ -338,6 +415,29 @@ fun Editor3DScreen(
                             text = { Text("Object Hierarchy", color = TextPrimary) },
                             leadingIcon = { Icon(Icons.Default.Layers, null, tint = EmeraldPrimary) },
                             onClick = { showOverflow = false; activePanel = EditorSidePanel.HIERARCHY }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Import 3D Model (.glb/.gltf/.obj)", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Default.UploadFile, null, tint = EmeraldPrimary) },
+                            onClick = { showOverflow = false; customModelLauncher.launch(arrayOf("*/*")) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add Point Light", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Default.Lightbulb, null, tint = EmeraldPrimary) },
+                            onClick = {
+                                showOverflow = false
+                                viewModel.addObjectToScene(SceneObjectType.LIGHT, "POINT_WARM", "Point Light", lightPower = 12f)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Import Shader (MCPE / Java)", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Default.WbSunny, null, tint = EmeraldPrimary) },
+                            onClick = { showOverflow = false; shaderLauncher.launch(arrayOf("*/*")) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Import Texture Pack (.zip/.mcpack)", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Default.PhotoLibrary, null, tint = EmeraldPrimary) },
+                            onClick = { showOverflow = false; texturePackLauncher.launch(arrayOf("*/*")) }
                         )
                         DropdownMenuItem(
                             text = { Text("Skin Editor", color = TextPrimary) },
@@ -428,18 +528,30 @@ fun Editor3DScreen(
                         selectedBodyPart = editor.selectedBodyPart,
                         activeTool = editor.transformTool,
                         snapToGrid = editor.snapToGrid,
-                        onSetTool = { viewModel.setTransformTool(it) },
+                        onCycleTool = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.cycleTransformTool()
+                        },
                         onOpenRig = { activePanel = EditorSidePanel.POSE },
-                        onToggleSnap = { viewModel.toggleSnapToGrid() },
+                        onChangeGallerySkin = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            gallerySkinLauncher.launch("image/*")
+                        },
+                        onSetLightPower = { viewModel.setSelectedLightPower(it) },
+                        onToggleSnap = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.toggleSnapToGrid()
+                        },
                         onFocus = { viewModel.focusOnSelectedObject() },
                         onDuplicate = { viewModel.duplicateSelectedObject() },
                         onDelete = { viewModel.deleteSelectedObject() },
                         onNudge = { axis, delta ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val isWhole = editor.selectedBodyPart == BodyPart.ALL || selectedObj.type != SceneObjectType.CHARACTER
                             viewModel.updateSelectedBodyPartTransform { t ->
                                 when (editor.transformTool) {
                                     TransformTool.MOVE, TransformTool.SELECT -> {
-                                        val step = if (isWhole) delta else delta * 0.25f
+                                        val step = if (isWhole) delta * 0.5f else delta * 0.15f
                                         when (axis) {
                                             0 -> t.copy(posX = t.posX + step)
                                             1 -> t.copy(posY = t.posY + step)
@@ -447,14 +559,14 @@ fun Editor3DScreen(
                                         }
                                     }
                                     TransformTool.ROTATE -> when (axis) {
-                                        0 -> t.copy(rotX = (t.rotX + delta * 15f) % 360f)
-                                        1 -> t.copy(rotY = (t.rotY + delta * 15f) % 360f)
-                                        else -> t.copy(rotZ = (t.rotZ + delta * 15f) % 360f)
+                                        0 -> t.copy(rotX = (t.rotX + delta * 8f) % 360f)
+                                        1 -> t.copy(rotY = (t.rotY + delta * 8f) % 360f)
+                                        else -> t.copy(rotZ = (t.rotZ + delta * 8f) % 360f)
                                     }
                                     TransformTool.SCALE -> {
                                         val minS = if (isWhole) 0.2f else 0.25f
                                         val maxS = if (isWhole) 5f else 2.5f
-                                        val step = delta * 0.15f
+                                        val step = delta * 0.08f
                                         when (axis) {
                                             0 -> t.copy(scaleX = (t.scaleX + step).coerceIn(minS, maxS))
                                             1 -> t.copy(scaleY = (t.scaleY + step).coerceIn(minS, maxS))
@@ -516,8 +628,10 @@ private fun BottomTransformBar(
     selectedBodyPart: BodyPart,
     activeTool: TransformTool,
     snapToGrid: Boolean,
-    onSetTool: (TransformTool) -> Unit,
+    onCycleTool: () -> Unit,
     onOpenRig: () -> Unit,
+    onChangeGallerySkin: () -> Unit,
+    onSetLightPower: (Float) -> Unit,
     onToggleSnap: () -> Unit,
     onFocus: () -> Unit,
     onDuplicate: () -> Unit,
@@ -536,6 +650,18 @@ private fun BottomTransformBar(
         TransformTool.ROTATE -> Triple(activePt.rotX, activePt.rotY, activePt.rotZ)
         TransformTool.SCALE -> Triple(activePt.scaleX, activePt.scaleY, activePt.scaleZ)
         else -> Triple(activePt.posX, activePt.posY, activePt.posZ)
+    }
+    val modeIcon = when (activeTool) {
+        TransformTool.MOVE -> Icons.Default.OpenWith
+        TransformTool.ROTATE -> Icons.Default.RotateRight
+        TransformTool.SCALE -> Icons.Default.ZoomOutMap
+        TransformTool.SELECT -> Icons.Default.CenterFocusStrong
+    }
+    val modeLabel = when (activeTool) {
+        TransformTool.MOVE -> "Move"
+        TransformTool.ROTATE -> "Rotate"
+        TransformTool.SCALE -> "Scale"
+        TransformTool.SELECT -> "Normal"
     }
 
     GlassCard(modifier = modifier, cornerRadius = 16.dp) {
@@ -563,11 +689,33 @@ private fun BottomTransformBar(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                     )
                 }
+                TransformToolPill(Icons.Default.PhotoLibrary, "Skin", false, onChangeGallerySkin)
             }
-            TransformToolPill(Icons.Default.CenterFocusStrong, "Orbit", activeTool == TransformTool.SELECT) { onSetTool(TransformTool.SELECT) }
-            TransformToolPill(Icons.Default.OpenWith, "Move", activeTool == TransformTool.MOVE) { onSetTool(TransformTool.MOVE) }
-            TransformToolPill(Icons.Default.RotateRight, "Rotate", activeTool == TransformTool.ROTATE) { onSetTool(TransformTool.ROTATE) }
-            TransformToolPill(Icons.Default.ZoomOutMap, "Scale", activeTool == TransformTool.SCALE) { onSetTool(TransformTool.SCALE) }
+            // Single Cycle Mode Button: Move -> Rotate -> Scale -> Normal
+            TransformToolPill(modeIcon, modeLabel, activeTool != TransformTool.SELECT, onCycleTool)
+
+            if (selectedObj.type == SceneObjectType.LIGHT) {
+                var powerText by remember(selectedObj.id, selectedObj.lightPower) {
+                    mutableStateOf(selectedObj.lightPower.toInt().toString())
+                }
+                OutlinedTextField(
+                    value = powerText,
+                    onValueChange = { txt ->
+                        powerText = txt.filter { it.isDigit() || it == '.' }
+                        powerText.toFloatOrNull()?.let { onSetLightPower(it) }
+                    },
+                    label = { Text("Power", fontSize = 9.sp, color = TextSecondary) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = EmeraldPrimary,
+                        unfocusedBorderColor = SubtleBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.width(74.dp)
+                )
+            }
 
             Spacer(Modifier.width(4.dp))
             // X / Y / Z numeric nudge chips (Red, Green, Blue)
@@ -876,30 +1024,12 @@ private fun PoseInspectorPanel(
             }
         }
 
-        Text("Preset Poses", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+        Text("Poses", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(PosePreset.entries.filter { it != PosePreset.CUSTOM }) { preset ->
                 ChipOption(preset.label, selectedObj.posePreset == preset) {
                     viewModel.updateSelectedCharacterPose(preset = preset)
                 }
-            }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CircleIconButton(
-                icon = if (selectedObj.animationPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = "Preview Animation",
-                onClick = { viewModel.toggleCharacterAnimation(!selectedObj.animationPlaying) },
-                active = selectedObj.animationPlaying,
-                size = 38.dp
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Freeze Animation Frame", fontSize = 11.sp, color = TextSecondary)
-                Slider(
-                    value = selectedObj.animationPhase,
-                    onValueChange = { viewModel.setAnimationFrozenFrame(it) },
-                    colors = SliderDefaults.colors(thumbColor = EmeraldPrimary, activeTrackColor = EmeraldPrimary)
-                )
             }
         }
 

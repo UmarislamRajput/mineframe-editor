@@ -261,8 +261,36 @@ object EntityMeshBuilder {
                 val prop = runCatching { PropType.valueOf(obj.subType) }.getOrDefault(PropType.CHEST)
                 buildProp(mesh, identity, prop, px)
             }
+            SceneObjectType.LIGHT -> {
+                // Glowing Light Element orb + dark iron stand socket
+                mesh.addBox(identity, 0f, 0.45f, 0f, 0.42f, 0.42f, 0.42f, obj.lightColorArgb, null)
+                mesh.addBox(identity, 0f, 0.16f, 0f, 0.22f, 0.16f, 0.22f, 0xFF282C2E.toInt(), null)
+            }
+            SceneObjectType.CUSTOM_MODEL -> {
+                return CustomModelLoader.loadMeshBuffer(obj.customModelPath)
+            }
         }
         return mesh.toBuffer()
+    }
+
+    /**
+     * Local object-space center of a BodyPart for gizmo placement and ray picking.
+     */
+    fun bodyPartLocalAnchor(part: com.example.model.BodyPart, pose: PoseJoints): Vec3 {
+        val px = 1f / 16f
+        return when (part) {
+            com.example.model.BodyPart.HEAD -> Vec3(pose.headPosX, 28f * px + pose.headPosY, pose.headPosZ)
+            com.example.model.BodyPart.BODY -> Vec3(pose.bodyPosX, 18f * px + pose.bodyPosY, pose.bodyPosZ)
+            com.example.model.BodyPart.RIGHT_ARM -> Vec3(-6f * px + pose.rightArmPosX, 19f * px + pose.rightArmPosY, pose.rightArmPosZ)
+            com.example.model.BodyPart.RIGHT_FOREARM -> Vec3(-6f * px + pose.rightArmPosX, 14f * px + pose.rightArmPosY, pose.rightArmPosZ)
+            com.example.model.BodyPart.LEFT_ARM -> Vec3(6f * px + pose.leftArmPosX, 19f * px + pose.leftArmPosY, pose.leftArmPosZ)
+            com.example.model.BodyPart.LEFT_FOREARM -> Vec3(6f * px + pose.leftArmPosX, 14f * px + pose.leftArmPosY, pose.leftArmPosZ)
+            com.example.model.BodyPart.RIGHT_LEG -> Vec3(-2f * px + pose.rightLegPosX, 8f * px + pose.rightLegPosY, pose.rightLegPosZ)
+            com.example.model.BodyPart.RIGHT_SHIN -> Vec3(-2f * px + pose.rightLegPosX, 3f * px + pose.rightLegPosY, pose.rightLegPosZ)
+            com.example.model.BodyPart.LEFT_LEG -> Vec3(2f * px + pose.leftLegPosX, 8f * px + pose.leftLegPosY, pose.leftLegPosZ)
+            com.example.model.BodyPart.LEFT_SHIN -> Vec3(2f * px + pose.leftLegPosX, 3f * px + pose.leftLegPosY, pose.leftLegPosZ)
+            com.example.model.BodyPart.ALL -> Vec3(0f, 1.0f, 0f)
+        }
     }
 
     private fun buildCharacter(

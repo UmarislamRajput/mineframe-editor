@@ -49,14 +49,17 @@ object WorldImporter {
             var totalUnzippedBytes = 0L
             var entryCount = 0
 
+            val canonicalDest = extractDir.canonicalPath
             context.contentResolver.openInputStream(uri)?.use { rawIn ->
                 val buffered = BufferedInputStream(rawIn, 64 * 1024)
                 val zipIn = ZipInputStream(buffered)
                 var entry = zipIn.nextEntry
                 while (entry != null) {
-                    val safeName = entry.name.replace('\\', '/')
-                    if (!safeName.contains("..")) {
-                        val target = File(extractDir, safeName)
+                    val safeName = entry.name.replace('\\', '/').trimStart('/')
+                    val target = File(extractDir, safeName)
+                    val isSafe = safeName.isNotEmpty() &&
+                        target.canonicalPath.startsWith(canonicalDest + File.separator)
+                    if (isSafe) {
                         if (entry.isDirectory) {
                             target.mkdirs()
                         } else {
@@ -319,13 +322,14 @@ object WorldImporter {
     }
 
     private fun findWorldRoot(dir: File): File? {
-        if (File(dir, "db").isDirectory || File(dir, "region").isDirectory || File(dir, "level.dat").isFile) {
+        if (File(dir, "db").isDirectory || File(dir, "region").isDirectory) {
             return dir
         }
-        val children = dir.listFiles()?.filter { it.isDirectory } ?: return null
+        val children = dir.listFiles()?.filter { it.isDirectory && !it.name.startsWith("__") } ?: return null
         for (child in children) {
             findWorldRoot(child)?.let { return it }
         }
+        if (File(dir, "level.dat").isFile) return dir
         return null
     }
 

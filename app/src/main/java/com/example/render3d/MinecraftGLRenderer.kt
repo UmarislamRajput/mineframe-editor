@@ -12,12 +12,14 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
+import com.example.model.BodyPart
 import com.example.model.CameraSettings
 import com.example.model.LightingPreset
 import com.example.model.LightingSettings
 import com.example.model.SceneObject
 import com.example.model.SceneObjectType
 import com.example.model.TransformTool
+import com.example.model.WeatherMode
 import com.example.textures.BlockTextureAtlas
 import com.example.textures.SkinManager
 import java.nio.ByteBuffer
@@ -33,6 +35,7 @@ data class RenderSceneSnapshot(
     val meshData: VoxelMeshData?,
     val objects: List<SceneObject>,
     val selectedObjectId: String?,
+    val selectedBodyPart: BodyPart = BodyPart.ALL,
     val activeTransformTool: TransformTool,
     val camera: CameraSettings,
     val lighting: LightingSettings,
@@ -218,7 +221,7 @@ class MinecraftGLRenderer(
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
         GLES30.glUseProgram(mainProgram)
-        setMainUniforms(light, sunDir, sky, camPos)
+        setMainUniforms(light, sunDir, sky, camPos, state.objects)
 
         // Draw opaque terrain
         if (opaqueIndexCount > 0) {
@@ -250,6 +253,11 @@ class MinecraftGLRenderer(
             GLES30.glDisable(GLES30.GL_BLEND)
         }
 
+        // Draw Rain / Thunderstorm streaks in 3D space
+        if (light.weather == WeatherMode.RAIN || light.weather == WeatherMode.THUNDERSTORM) {
+            drawWeatherRain(camPos, light.weather == WeatherMode.THUNDERSTORM)
+        }
+
         // Draw Grid floor, Selection wireframes, and 3D Transform Gizmos
         if (state.showGrid) {
             drawGridLines()
@@ -258,23 +266,53 @@ class MinecraftGLRenderer(
             drawWireBox(minPt, maxPt, floatArrayOf(1f, 1f, 1f, 0.9f))
         }
         state.objects.find { it.id == state.selectedObjectId }?.let { sel ->
-            drawSelectionAndGizmo(sel, state.activeTransformTool)
+            drawSelectionAndGizmo(sel, state.selectedBodyPart, state.activeTransformTool)
         }
     }
 
-    private fun setMainUniforms(light: LightingSettings, sunDir: Vec3, sky: FloatArray, camPos: Vec3) {
+    private fun setMainUniforms(
+        light: LightingSettings,
+        sunDir: Vec3,
+        sky: FloatArray,
+        camPos: Vec3,
+        objects: List<SceneObject>
+    ) {
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(mainProgram, "uVP"), 1, false, vpMatrix, 0)
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(mainProgram, "uLightVP"), 1, false, lightVpMatrix, 0)
         GLES30.glUniform3f(GLES30.glGetUniformLocation(mainProgram, "uSunDir"), sunDir.x, sunDir.y, sunDir.z)
         GLES30.glUniform3f(GLES30.glGetUniformLocation(mainProgram, "uSkyColor"), sky[0], sky[1], sky[2])
         GLES30.glUniform3f(GLES30.glGetUniformLocation(mainProgram, "uCamPos"), camPos.x, camPos.y, camPos.z)
-        GLES30.glUniform1f(GLES30.glGetUniformLocation(mainProgram, "uSunIntensity"), light.sunIntensity)
-        GLES30.glUniform1f(GLES30.glGetUniformLocation(mainProgram, "uAmbient"), light.ambientIntensity)
+
+        val stormMult = if (light.weather == WeatherMode.THUNDERSTORM) 0.55f else if (light.weather == WeatherMode.RAIN) 0.78f else 1.0f
+        val flash = if (light.weather == WeatherMode.THUNDERSTORM && (System.currentTimeMillis() % 4800L) < 120L) 0.65f else 0f
+        GLES30.glUniform1f(GLES30.glGetUniformLocation(mainProgram, "uSunIntensity"), light.sunIntensity * stormMult + flash)
+        GLES30.glUniform1f(GLES30.glGetUniformLocation(mainProgram, "uAmbient"), light.ambientIntensity + flash * 0.4f)
         GLES30.glUniform1f(GLES30.glGetUniformLocation(mainProgram, "uShadowEnabled"), if (light.shadowEnabled) 1f else 0f)
         GLES30.glUniform1f(GLES30.glGetUniformLocation(mainProgram, "uShadowSoftness"), light.shadowSoftness)
         GLES30.glUniform1f(GLES30.glGetUniformLocation(mainProgram, "uBrightness"), light.brightness)
         GLES30.glUniform1f(GLES30.glGetUniformLocation(mainProgram, "uContrast"), light.contrast)
-        GLES30.glUniform1f(GLES30.glGetUniformLocation(mainProgram, "uFogDensity"), light.fogDensity)
+        GLES30.glUniform1f(GLES30.glGetUniformLocation(mainProgram, "uFogDensity"), light.fogDensity + if (light.weather == WeatherMode.THUNDERSTORM) 0.25f else if (light.weather == WeatherMode.RAIN) 0.12f else 0f)
+
+        // Upload up to 4 dynamic SceneObjectType.LIGHT point lights
+        val lights = objects.filter { it.type == SceneObjectType.LIGHT }.take(4)
+        val count = lights.size
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(mainProgram, "uPointLightCount"), count)
+        val posArr = FloatArray(12)
+        val colArr = FloatArray(12)
+        val powArr = FloatArray(4)
+        for (i in 0 until count) {
+            val l = lights[i]
+            posArr[i * 3] = l.transform.posX
+            posArr[i * 3 + 1] = l.transform.posY + 0.45f
+            posArr[i * 3 + 2] = l.transform.posZ
+            colArr[i * 3] = Color.red(l.lightColorArgb) / 255f
+            colArr[i * 3 + 1] = Color.green(l.lightColorArgb) / 255f
+            colArr[i * 3 + 2] = Color.blue(l.lightColorArgb) / 255f
+            powArr[i] = l.lightPower.coerceIn(0f, 100f)
+        }
+        GLES30.glUniform3fv(GLES30.glGetUniformLocation(mainProgram, "uPointLightPos"), 4, posArr, 0)
+        GLES30.glUniform3fv(GLES30.glGetUniformLocation(mainProgram, "uPointLightColor"), 4, colArr, 0)
+        GLES30.glUniform1fv(GLES30.glGetUniformLocation(mainProgram, "uPointLightPower"), 4, powArr, 0)
 
         val sunTint = when (light.preset) {
             LightingPreset.SUNSET -> floatArrayOf(1.0f, 0.72f, 0.45f)
@@ -457,24 +495,104 @@ class MinecraftGLRenderer(
         drawLineArray(pts, color, 3f)
     }
 
-    private fun drawSelectionAndGizmo(obj: SceneObject, tool: TransformTool) {
+    private fun drawSelectionAndGizmo(obj: SceneObject, bodyPart: BodyPart, tool: TransformTool) {
         val t = obj.transform
-        val c = Vec3(t.posX, t.posY + 1.0f * t.scaleY, t.posZ)
         val half = 0.7f * maxOf(t.scaleX, t.scaleZ)
         drawWireBox(
             Vec3(t.posX - half, t.posY, t.posZ - half),
             Vec3(t.posX + half, t.posY + 2.0f * t.scaleY, t.posZ + half),
             floatArrayOf(0.18f, 0.90f, 0.42f, 0.95f)
         )
-        if (tool != TransformTool.SELECT) {
-            GLES30.glDisable(GLES30.GL_DEPTH_TEST)
-            val len = 2.4f
-            // X = Red, Y = Green, Z = Blue
-            drawLineArray(floatArrayOf(c.x, c.y, c.z, c.x + len, c.y, c.z), floatArrayOf(0.95f, 0.25f, 0.25f, 1f), 6f)
-            drawLineArray(floatArrayOf(c.x, c.y, c.z, c.x, c.y + len, c.z), floatArrayOf(0.18f, 0.90f, 0.42f, 1f), 6f)
-            drawLineArray(floatArrayOf(c.x, c.y, c.z, c.x, c.y, c.z + len), floatArrayOf(0.25f, 0.55f, 0.98f, 1f), 6f)
-            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+
+        val c = if (obj.type == SceneObjectType.CHARACTER && bodyPart != BodyPart.ALL) {
+            val local = EntityMeshBuilder.bodyPartLocalAnchor(bodyPart, obj.pose)
+            val m = modelMatrixForObject(obj)
+            val worldPt = FloatArray(4)
+            Matrix.multiplyMV(worldPt, 0, m, 0, floatArrayOf(local.x, local.y, local.z, 1f), 0)
+            Vec3(worldPt[0], worldPt[1], worldPt[2])
+        } else {
+            Vec3(t.posX, t.posY + 1.0f * t.scaleY, t.posZ)
         }
+
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        val len = if (tool == TransformTool.SELECT) 1.4f else 2.6f
+        val red = floatArrayOf(0.98f, 0.28f, 0.28f, 1f)
+        val green = floatArrayOf(0.18f, 0.94f, 0.45f, 1f)
+        val blue = floatArrayOf(0.28f, 0.62f, 1.00f, 1f)
+
+        // X Axis Line + Tip
+        drawLineArray(floatArrayOf(c.x, c.y, c.z, c.x + len, c.y, c.z), red, 6f)
+        // Y Axis Line + Tip
+        drawLineArray(floatArrayOf(c.x, c.y, c.z, c.x, c.y + len, c.z), green, 6f)
+        // Z Axis Line + Tip
+        drawLineArray(floatArrayOf(c.x, c.y, c.z, c.x, c.y, c.z + len), blue, 6f)
+
+        when (tool) {
+            TransformTool.MOVE -> {
+                // Arrowheads
+                val tip = 0.26f
+                drawLineArray(floatArrayOf(
+                    c.x + len, c.y, c.z, c.x + len - tip, c.y + tip * 0.5f, c.z,
+                    c.x + len, c.y, c.z, c.x + len - tip, c.y - tip * 0.5f, c.z
+                ), red, 5f)
+                drawLineArray(floatArrayOf(
+                    c.x, c.y + len, c.z, c.x + tip * 0.5f, c.y + len - tip, c.z,
+                    c.x, c.y + len, c.z, c.x - tip * 0.5f, c.y + len - tip, c.z
+                ), green, 5f)
+                drawLineArray(floatArrayOf(
+                    c.x, c.y, c.z + len, c.x + tip * 0.5f, c.y, c.z + len - tip,
+                    c.x, c.y, c.z + len, c.x - tip * 0.5f, c.y, c.z + len - tip
+                ), blue, 5f)
+            }
+            TransformTool.ROTATE -> {
+                // Orthogonal rotation arc rings around center
+                val r = 1.45f
+                val segs = 20
+                val ringX = ArrayList<Float>(segs * 6)
+                val ringY = ArrayList<Float>(segs * 6)
+                val ringZ = ArrayList<Float>(segs * 6)
+                for (i in 0 until segs) {
+                    val a0 = (i.toDouble() / segs) * Math.PI * 2.0
+                    val a1 = ((i + 1).toDouble() / segs) * Math.PI * 2.0
+                    ringX.add(c.x); ringX.add(c.y + (r * sin(a0)).toFloat()); ringX.add(c.z + (r * cos(a0)).toFloat())
+                    ringX.add(c.x); ringX.add(c.y + (r * sin(a1)).toFloat()); ringX.add(c.z + (r * cos(a1)).toFloat())
+
+                    ringY.add(c.x + (r * cos(a0)).toFloat()); ringY.add(c.y); ringY.add(c.z + (r * sin(a0)).toFloat())
+                    ringY.add(c.x + (r * cos(a1)).toFloat()); ringY.add(c.y); ringY.add(c.z + (r * sin(a1)).toFloat())
+
+                    ringZ.add(c.x + (r * cos(a0)).toFloat()); ringZ.add(c.y + (r * sin(a0)).toFloat()); ringZ.add(c.z)
+                    ringZ.add(c.x + (r * cos(a1)).toFloat()); ringZ.add(c.y + (r * sin(a1)).toFloat()); ringZ.add(c.z)
+                }
+                drawLineArray(ringX.toFloatArray(), red, 3.5f)
+                drawLineArray(ringY.toFloatArray(), green, 3.5f)
+                drawLineArray(ringZ.toFloatArray(), blue, 3.5f)
+            }
+            TransformTool.SCALE -> {
+                val s = 0.16f
+                drawWireBox(Vec3(c.x + len - s, c.y - s, c.z - s), Vec3(c.x + len + s, c.y + s, c.z + s), red)
+                drawWireBox(Vec3(c.x - s, c.y + len - s, c.z - s), Vec3(c.x + s, c.y + len + s, c.z + s), green)
+                drawWireBox(Vec3(c.x - s, c.y - s, c.z + len - s), Vec3(c.x + s, c.y + s, c.z + len + s), blue)
+            }
+            TransformTool.SELECT -> {}
+        }
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+    }
+
+    private fun drawWeatherRain(camPos: Vec3, thunder: Boolean) {
+        val phase = ((System.currentTimeMillis() % 1000L) / 1000f)
+        val lines = ArrayList<Float>(120 * 6)
+        val drops = if (thunder) 110 else 65
+        for (i in 0 until drops) {
+            val h1 = ((i * 73856093) xor 19349663) and 0xFFFF
+            val h2 = ((i * 83492791) xor 297121507) and 0xFFFF
+            val rx = camPos.x + ((h1 % 260) / 10f - 13f)
+            val rz = camPos.z + ((h2 % 260) / 10f - 13f)
+            val ry = camPos.y + 8f - ((phase * 18f + (i % 14)) % 18f)
+            lines.add(rx); lines.add(ry); lines.add(rz)
+            lines.add(rx - 0.08f); lines.add(ry - 1.15f); lines.add(rz)
+        }
+        val color = if (thunder) floatArrayOf(0.75f, 0.85f, 1.0f, 0.65f) else floatArrayOf(0.65f, 0.82f, 0.98f, 0.50f)
+        drawLineArray(lines.toFloatArray(), color, 2.2f)
     }
 
     private fun drawLineArray(pts: FloatArray, color: FloatArray, width: Float) {
@@ -579,13 +697,20 @@ class MinecraftGLRenderer(
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
     }
 
-    private fun skyColorForLighting(light: LightingSettings): FloatArray = when (light.preset) {
-        LightingPreset.BRIGHT_DAY -> floatArrayOf(0.28f, 0.56f, 0.88f)
-        LightingPreset.SUNSET -> floatArrayOf(0.58f, 0.30f, 0.22f)
-        LightingPreset.NIGHT -> floatArrayOf(0.03f, 0.05f, 0.11f)
-        LightingPreset.DRAMATIC -> floatArrayOf(0.11f, 0.14f, 0.18f)
-        LightingPreset.SOFT_STUDIO -> floatArrayOf(0.08f, 0.11f, 0.10f)
-        LightingPreset.CINEMATIC -> floatArrayOf(0.12f, 0.24f, 0.34f)
+    private fun skyColorForLighting(light: LightingSettings): FloatArray {
+        val base = when (light.preset) {
+            LightingPreset.BRIGHT_DAY -> floatArrayOf(0.28f, 0.56f, 0.88f)
+            LightingPreset.SUNSET -> floatArrayOf(0.58f, 0.30f, 0.22f)
+            LightingPreset.NIGHT -> floatArrayOf(0.03f, 0.05f, 0.11f)
+            LightingPreset.DRAMATIC -> floatArrayOf(0.11f, 0.14f, 0.18f)
+            LightingPreset.SOFT_STUDIO -> floatArrayOf(0.08f, 0.11f, 0.10f)
+            LightingPreset.CINEMATIC -> floatArrayOf(0.12f, 0.24f, 0.34f)
+        }
+        return when (light.weather) {
+            WeatherMode.RAIN -> floatArrayOf(base[0] * 0.58f, base[1] * 0.62f, base[2] * 0.70f)
+            WeatherMode.THUNDERSTORM -> floatArrayOf(base[0] * 0.28f, base[1] * 0.30f, base[2] * 0.38f)
+            else -> base
+        }
     }
 
     private fun compileProgram(vsSrc: String, fsSrc: String): Int {
@@ -754,6 +879,10 @@ class MinecraftGLRenderer(
             uniform float uContrast;
             uniform float uFogDensity;
             uniform float uUseVertexColor;
+            uniform int uPointLightCount;
+            uniform vec3 uPointLightPos[4];
+            uniform vec3 uPointLightColor[4];
+            uniform float uPointLightPower[4];
 
             out vec4 fragColor;
 
@@ -783,6 +912,21 @@ class MinecraftGLRenderer(
                 float ndl = max(dot(n, normalize(uSunDir)), 0.0);
                 float shadow = calcShadow(vLightSpacePos, n);
                 vec3 lit = albedo.rgb * (uAmbient * vAo + ndl * uSunIntensity * (1.0 - shadow) * uSunColor * vAo);
+
+                // Dynamic Point Lights (SceneObjectType.LIGHT)
+                for (int i = 0; i < 4; i++) {
+                    if (i >= uPointLightCount) break;
+                    vec3 toL = uPointLightPos[i] - vWorldPos;
+                    float d = length(toL);
+                    float range = max(2.0, uPointLightPower[i] * 1.5);
+                    if (d < range) {
+                        vec3 ldir = toL / max(d, 0.001);
+                        float att = clamp(1.0 - (d / range), 0.0, 1.0);
+                        att = att * att * (uPointLightPower[i] * 0.16);
+                        float pndl = max(dot(n, ldir), 0.25);
+                        lit += albedo.rgb * uPointLightColor[i] * pndl * att;
+                    }
+                }
 
                 // Brightness & contrast
                 lit = (lit - 0.5) * uContrast + 0.5;

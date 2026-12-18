@@ -81,12 +81,14 @@ data class Transform3D(
 )
 
 enum class PosePreset(val label: String) {
-    IDLE("Idle"),
+    IDLE("Standing"),
     WALKING("Walking"),
     RUNNING("Running"),
+    CROUCHING("Crouch"),
     JUMPING("Jumping"),
-    FIGHTING("Fighting"),
+    FIGHTING("Sword Pose"),
     HOLDING("Holding Item"),
+    WAVING("Waving"),
     SITTING("Sitting"),
     CUSTOM("Custom")
 }
@@ -284,6 +286,28 @@ data class PoseJoints(
                 rightArmY = -12f,
                 rightForearmX = -28f
             )
+            PosePreset.CROUCHING -> PoseJoints(
+                headX = 12f,
+                bodyX = 24f,
+                leftArmX = -28f,
+                leftArmZ = 10f,
+                rightArmX = -28f,
+                rightArmZ = -10f,
+                leftForearmX = -24f,
+                rightForearmX = -24f,
+                leftLegX = -46f,
+                leftShinX = 52f,
+                rightLegX = -46f,
+                rightShinX = 52f
+            )
+            PosePreset.WAVING -> PoseJoints(
+                headY = -10f,
+                headZ = 6f,
+                rightArmX = -145f,
+                rightArmZ = -22f,
+                rightForearmX = -18f,
+                leftArmZ = 8f
+            )
             PosePreset.SITTING -> PoseJoints(
                 headX = 4f,
                 leftArmX = -25f,
@@ -307,7 +331,9 @@ enum class SceneObjectType(val label: String) {
     CHARACTER("Players"),
     MOB("Mobs"),
     ITEM("Items"),
-    PROP("Others")
+    PROP("Others"),
+    LIGHT("Lights"),
+    CUSTOM_MODEL("3D Models")
 }
 
 enum class MobType(val label: String, val primaryColor: Int, val accentColor: Int) {
@@ -351,7 +377,7 @@ data class SceneObject(
     val id: String,
     val name: String,
     val type: SceneObjectType,
-    val subType: String, // BlockId / SkinId / MobType / ItemType / PropType
+    val subType: String, // BlockId / SkinId / MobType / ItemType / PropType / Light / ModelName
     val transform: Transform3D = Transform3D(),
     val skinId: String = "steve",
     val slimModel: Boolean = false,
@@ -360,7 +386,10 @@ data class SceneObject(
     val heldItem: ItemType? = null,
     val animationPlaying: Boolean = false,
     val animationPhase: Float = 0f,
-    val showOuterLayer: Boolean = true
+    val showOuterLayer: Boolean = true,
+    val lightPower: Float = 10f,
+    val lightColorArgb: Int = 0xFFFFE599.toInt(),
+    val customModelPath: String? = null
 )
 
 enum class TransformTool(val label: String) {
@@ -404,7 +433,8 @@ enum class LightingPreset(val label: String) {
 enum class WeatherMode(val label: String) {
     CLEAR("Clear"),
     MIST("Mist"),
-    RAIN("Rain")
+    RAIN("Rain"),
+    THUNDERSTORM("Thunderstorm")
 }
 
 data class LightingSettings(

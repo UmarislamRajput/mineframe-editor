@@ -60,7 +60,7 @@ inline double fbm2D(int64_t seed, double x, double z, int octaves) {
         sum += amp * valueNoise2D(seed + i * 7919LL, x * freq, z * freq);
         norm += amp;
         amp *= 0.5;
-        freq *= 2.02;
+        freq *= 2.01;
     }
     return norm > 0.0 ? (sum / norm) : 0.0;
 }
@@ -102,43 +102,276 @@ inline int16_t getBlock(const std::vector<int16_t>& blocks, int lx, int y, int l
     return blocks[(ly * 16 + lz) * 16 + lx];
 }
 
-void placeTree(std::vector<int16_t>& blocks, int64_t seed, SeedMode mode, int lx, int surfaceY, int lz, SeedBiome biome) {
-    if (lx < 2 || lx > 13 || lz < 2 || lz > 13) return;
+void placeMinecraftTree(
+    std::vector<int16_t>& blocks,
+    int64_t seed,
+    SeedMode mode,
+    int lx,
+    int surfaceY,
+    int lz,
+    int wx,
+    int wz,
+    SeedBiome biome
+) {
+    // Allow trees near chunk borders too (leaves clamp cleanly inside chunk)
+    if (lx < 1 || lx > 14 || lz < 1 || lz > 14) return;
+    // Clear trunk spot check so we don't stack trees inside each other
+    if (getBlock(blocks, lx, surfaceY + 1, lz) != BLOCK_AIR) return;
+
     int16_t logId = BLOCK_OAK_LOG;
     int16_t leafId = BLOCK_OAK_LEAVES;
-    int trunkH = 4 + static_cast<int>(hash2D(seed + 911L, lx, lz) % 3);
+    uint64_t h = hash2D(seed + 911L, wx, wz);
 
     if (biome == SeedBiome::TAIGA) {
         logId = BLOCK_SPRUCE_LOG;
         leafId = BLOCK_SPRUCE_LEAVES;
-        trunkH += (mode == SeedMode::JAVA ? 2 : 1);
-    } else if (biome == SeedBiome::CHERRY_GROVE) {
+        int trunkH = 6 + static_cast<int>(h % 3);
+        for (int dy = 1; dy <= trunkH; ++dy) {
+            setBlock(blocks, lx, surfaceY + dy, lz, logId);
+        }
+        // Classic Minecraft spruce tiered pine cone
+        int top = surfaceY + trunkH + 1;
+        setBlock(blocks, lx, top, lz, leafId);
+        for (int layer = 0; layer < 4; ++layer) {
+            int y = top - 1 - layer * 1;
+            int rad = (layer % 2 == 0) ? 1 : 2;
+            for (int dx = -rad; dx <= rad; ++dx) {
+                for (int dz = -rad; dz <= rad; ++dz) {
+                    if (rad == 2 && std::abs(dx) == 2 && std::abs(dz) == 2) continue;
+                    if (getBlock(blocks, lx + dx, y, lz + dz) == BLOCK_AIR) {
+                        setBlock(blocks, lx + dx, y, lz + dz, leafId);
+                    }
+                }
+            }
+        }
+        return;
+    }
+
+    if (biome == SeedBiome::CHERRY_GROVE) {
         logId = BLOCK_CHERRY_LOG;
         leafId = BLOCK_CHERRY_LEAVES;
-        trunkH += 1;
-    } else if (biome == SeedBiome::FOREST && (hash2D(seed + 517L, lx, lz) % 3 == 0)) {
+        int trunkH = 5 + static_cast<int>(h % 2);
+        for (int dy = 1; dy <= trunkH; ++dy) {
+            setBlock(blocks, lx, surfaceY + dy, lz, logId);
+        }
+        // Sweeping cherry blossom crown
+        int topY = surfaceY + trunkH;
+        for (int dy = -1; dy <= 2; ++dy) {
+            int rad = (dy == 2) ? 1 : (dy == 0 ? 3 : 2);
+            for (int dx = -rad; dx <= rad; ++dx) {
+                for (int dz = -rad; dz <= rad; ++dz) {
+                    if (dx * dx + dz * dz > rad * rad + 1) continue;
+                    if (getBlock(blocks, lx + dx, topY + dy, lz + dz) == BLOCK_AIR) {
+                        setBlock(blocks, lx + dx, topY + dy, lz + dz, leafId);
+                    }
+                }
+            }
+        }
+        // Scatter pink petals on surrounding grass
+        for (int dx = -2; dx <= 2; ++dx) {
+            for (int dz = -2; dz <= 2; ++dz) {
+                if ((dx != 0 || dz != 0) && ((hash2D(seed + 313L, wx + dx, wz + dz) % 4) == 0)) {
+                    if (getBlock(blocks, lx + dx, surfaceY, lz + dz) == BLOCK_GRASS &&
+                        getBlock(blocks, lx + dx, surfaceY + 1, lz + dz) == BLOCK_AIR) {
+                        setBlock(blocks, lx + dx, surfaceY + 1, lz + dz, BLOCK_PINK_PETALS);
+                    }
+                }
+            }
+        }
+        return;
+    }
+
+    if (biome == SeedBiome::FOREST && (h % 3 == 0)) {
         logId = BLOCK_BIRCH_LOG;
         leafId = BLOCK_BIRCH_LEAVES;
     }
 
+    int trunkH = 4 + static_cast<int>((h >> 4) % (mode == SeedMode::JAVA ? 3 : 2));
     for (int dy = 1; dy <= trunkH; ++dy) {
         setBlock(blocks, lx, surfaceY + dy, lz, logId);
     }
 
+    // Standard Minecraft Oak/Birch canopy: 2 layers of 5x5 (rounded corners), 1 layer 3x3, 1 cross cap
     int topY = surfaceY + trunkH;
     for (int dy = -2; dy <= 1; ++dy) {
-        int rad = (dy == 1) ? 1 : 2;
+        int rad = (dy <= -1) ? 2 : 1;
         for (int dx = -rad; dx <= rad; ++dx) {
             for (int dz = -rad; dz <= rad; ++dz) {
-                if (std::abs(dx) == rad && std::abs(dz) == rad && dy == 1) continue;
-                int bx = lx + dx;
-                int bz = lz + dz;
-                int by = topY + dy;
-                if (getBlock(blocks, bx, by, bz) == BLOCK_AIR) {
-                    setBlock(blocks, bx, by, bz, leafId);
+                if (std::abs(dx) == rad && std::abs(dz) == rad) {
+                    if (dy == 1) continue; // Top cross
+                    if ((hash3D(seed + 42L, wx + dx, topY + dy, wz + dz) & 1ULL) == 0ULL) continue;
+                }
+                if (getBlock(blocks, lx + dx, topY + dy, lz + dz) == BLOCK_AIR) {
+                    setBlock(blocks, lx + dx, topY + dy, lz + dz, leafId);
                 }
             }
         }
+    }
+}
+
+bool isValidStructureAt(int64_t seed, SeedMode mode, int32_t type, int32_t cx, int32_t cz, SeedBiome* outBiome = nullptr) {
+    SeedBiome b = biomeAt(seed, mode, cx * 16 + 8, cz * 16 + 8);
+    if (outBiome) *outBiome = b;
+    switch (type) {
+        case 0: // Village
+            return b == SeedBiome::PLAINS || b == SeedBiome::MEADOW || b == SeedBiome::DESERT || b == SeedBiome::TAIGA || b == SeedBiome::SNOWY_PLAINS;
+        case 1: // Pillager Outpost
+            return b == SeedBiome::PLAINS || b == SeedBiome::FOREST || b == SeedBiome::TAIGA || b == SeedBiome::DESERT || b == SeedBiome::SNOWY_PLAINS;
+        case 2: // Ruined Portal
+            return b != SeedBiome::DEEP_OCEAN;
+        case 3: // Desert Temple
+            return b == SeedBiome::DESERT || b == SeedBiome::BADLANDS;
+        case 5: // Ocean Monument
+            return b == SeedBiome::DEEP_OCEAN;
+        case 7: // Ancient City
+            return b == SeedBiome::JAGGED_PEAKS || b == SeedBiome::MEADOW || b == SeedBiome::CHERRY_GROVE;
+        case 8: // Trial Chambers
+            return b != SeedBiome::DEEP_OCEAN && b != SeedBiome::OCEAN;
+        default:
+            return false;
+    }
+}
+
+void buildRealStructureInChunk(
+    std::vector<int16_t>& blocks,
+    int64_t seed,
+    SeedMode mode,
+    int32_t type,
+    int32_t cx,
+    int32_t cz
+) {
+    int32_t centerSy = surfaceHeightAt(seed, mode, cx * 16 + 8, cz * 16 + 8, nullptr);
+    int32_t baseY = std::max(SEED_SEA_LEVEL + 1, centerSy);
+
+    if (type == 0) {
+        // Village House (7x7 cobblestone base, oak logs & planks, glass windows, doorway, torch)
+        int x0 = 4, z0 = 4, w = 7, h = 4;
+        for (int dx = 0; dx < w; ++dx) {
+            for (int dz = 0; dz < w; ++dz) {
+                for (int y = baseY - 3; y <= baseY; ++y) {
+                    setBlock(blocks, x0 + dx, y, z0 + dz, BLOCK_COBBLESTONE);
+                }
+                for (int y = baseY + 1; y <= baseY + h + 2; ++y) {
+                    setBlock(blocks, x0 + dx, y, z0 + dz, BLOCK_AIR);
+                }
+            }
+        }
+        for (int dy = 1; dy <= h; ++dy) {
+            for (int dx = 0; dx < w; ++dx) {
+                for (int dz = 0; dz < w; ++dz) {
+                    bool edgeX = (dx == 0 || dx == w - 1);
+                    bool edgeZ = (dz == 0 || dz == w - 1);
+                    if (!edgeX && !edgeZ) continue;
+                    bool corner = edgeX && edgeZ;
+                    int16_t mat = corner ? BLOCK_OAK_LOG : BLOCK_OAK_PLANKS;
+                    if (dy == 2 && !corner && (dx == w / 2 || dz == w / 2)) {
+                        mat = (dz == 0 && dx == w / 2) ? BLOCK_AIR : BLOCK_GLASS;
+                    }
+                    if (dy == 1 && dz == 0 && dx == w / 2) mat = BLOCK_AIR;
+                    setBlock(blocks, x0 + dx, baseY + dy, z0 + dz, mat);
+                }
+            }
+        }
+        // Pitched Roof
+        for (int step = 0; step < 3; ++step) {
+            for (int dx = step; dx < w - step; ++dx) {
+                for (int dz = step; dz < w - step; ++dz) {
+                    setBlock(blocks, x0 + dx, baseY + h + 1 + step, z0 + dz, BLOCK_OAK_PLANKS);
+                }
+            }
+        }
+        setBlock(blocks, x0 + w / 2, baseY + 1, z0 + w / 2, BLOCK_CRAFTING_TABLE);
+        setBlock(blocks, x0 + w / 2 - 1, baseY + 2, z0 - 1, BLOCK_TORCH);
+    } else if (type == 1) {
+        // Pillager Outpost Watchtower (5x5 Dark Oak + Cobblestone)
+        int x0 = 5, z0 = 5, w = 5;
+        for (int dx = 0; dx < w; ++dx) {
+            for (int dz = 0; dz < w; ++dz) {
+                for (int y = baseY - 3; y <= baseY; ++y) setBlock(blocks, x0 + dx, y, z0 + dz, BLOCK_COBBLESTONE);
+            }
+        }
+        for (int dy = 1; dy <= 8; ++dy) {
+            for (int dx = 0; dx < w; ++dx) {
+                for (int dz = 0; dz < w; ++dz) {
+                    bool edge = (dx == 0 || dx == w - 1 || dz == 0 || dz == w - 1);
+                    if (!edge && dy != 4 && dy != 8) {
+                        setBlock(blocks, x0 + dx, baseY + dy, z0 + dz, BLOCK_AIR);
+                        continue;
+                    }
+                    bool corner = (dx == 0 || dx == w - 1) && (dz == 0 || dz == w - 1);
+                    int16_t mat = (dy <= 2) ? BLOCK_COBBLESTONE : (corner ? BLOCK_DARK_OAK_LOG : BLOCK_DARK_OAK_PLANKS);
+                    if (dy <= 2 && dz == 0 && dx == 2) mat = BLOCK_AIR;
+                    setBlock(blocks, x0 + dx, baseY + dy, z0 + dz, mat);
+                }
+            }
+        }
+        setBlock(blocks, x0, baseY + 9, z0, BLOCK_DARK_OAK_LOG);
+        setBlock(blocks, x0 + w - 1, baseY + 9, z0, BLOCK_DARK_OAK_LOG);
+        setBlock(blocks, x0, baseY + 9, z0 + w - 1, BLOCK_DARK_OAK_LOG);
+        setBlock(blocks, x0 + w - 1, baseY + 9, z0 + w - 1, BLOCK_DARK_OAK_LOG);
+    } else if (type == 2) {
+        // Ruined Portal (Obsidian arch + Netherrack + Gold Block + Lava)
+        for (int dx = 4; dx <= 11; ++dx) {
+            for (int dz = 5; dz <= 10; ++dz) {
+                int16_t ground = ((dx + dz) % 3 == 0) ? BLOCK_LAVA : BLOCK_NETHERRACK;
+                setBlock(blocks, dx, baseY, dz, ground);
+                for (int y = baseY + 1; y <= baseY + 6; ++y) setBlock(blocks, dx, y, dz, BLOCK_AIR);
+            }
+        }
+        for (int dy = 1; dy <= 5; ++dy) {
+            setBlock(blocks, 6, baseY + dy, 8, BLOCK_OBSIDIAN);
+            if (dy <= 4) setBlock(blocks, 9, baseY + dy, 8, BLOCK_OBSIDIAN);
+        }
+        setBlock(blocks, 7, baseY + 1, 8, BLOCK_OBSIDIAN);
+        setBlock(blocks, 8, baseY + 1, 8, BLOCK_OBSIDIAN);
+        setBlock(blocks, 7, baseY + 5, 8, BLOCK_OBSIDIAN);
+        setBlock(blocks, 8, baseY + 5, 8, BLOCK_GOLD_BLOCK);
+    } else if (type == 3) {
+        // Desert Temple Pyramid
+        for (int step = 0; step < 5; ++step) {
+            int minP = 3 + step, maxP = 12 - step;
+            for (int x = minP; x <= maxP; ++x) {
+                for (int z = minP; z <= maxP; ++z) {
+                    bool shell = (x == minP || x == maxP || z == minP || z == maxP || step == 4);
+                    setBlock(blocks, x, baseY + step, z, shell ? BLOCK_SANDSTONE : BLOCK_AIR);
+                }
+            }
+        }
+        setBlock(blocks, 7, baseY + 1, 3, BLOCK_AIR);
+        setBlock(blocks, 8, baseY + 1, 3, BLOCK_AIR);
+        setBlock(blocks, 7, baseY + 2, 3, BLOCK_AIR);
+        setBlock(blocks, 8, baseY + 2, 3, BLOCK_AIR);
+        setBlock(blocks, 7, baseY, 7, BLOCK_TERRACOTTA);
+        setBlock(blocks, 8, baseY, 8, BLOCK_TERRACOTTA);
+    } else if (type == 5) {
+        // Ocean Monument underwater shrine
+        int monY = std::min(centerSy + 2, SEED_SEA_LEVEL - 8);
+        for (int x = 3; x <= 12; ++x) {
+            for (int z = 3; z <= 12; ++z) {
+                setBlock(blocks, x, monY, z, BLOCK_STONE_BRICKS);
+                if (x == 3 || x == 12 || z == 3 || z == 12) {
+                    for (int dy = 1; dy <= 4; ++dy) setBlock(blocks, x, monY + dy, z, BLOCK_STONE_BRICKS);
+                }
+            }
+        }
+        setBlock(blocks, 7, monY + 2, 7, BLOCK_GOLD_BLOCK);
+        setBlock(blocks, 8, monY + 2, 8, BLOCK_GOLD_BLOCK);
+        setBlock(blocks, 7, monY + 3, 8, BLOCK_GLOWSTONE);
+    } else {
+        // Underground Ancient City / Trial Chamber Marker Shrine at y=16
+        int uy = 16;
+        for (int x = 4; x <= 11; ++x) {
+            for (int z = 4; z <= 11; ++z) {
+                setBlock(blocks, x, uy, z, BLOCK_DEEPSLATE);
+                for (int dy = 1; dy <= 4; ++dy) {
+                    bool wall = (x == 4 || x == 11 || z == 4 || z == 11);
+                    setBlock(blocks, x, uy + dy, z, wall ? BLOCK_STONE_BRICKS : BLOCK_AIR);
+                }
+                setBlock(blocks, x, uy + 5, z, BLOCK_DEEPSLATE);
+            }
+        }
+        setBlock(blocks, 7, uy + 1, 7, BLOCK_DIAMOND_BLOCK);
+        setBlock(blocks, 8, uy + 1, 8, BLOCK_GLOWSTONE);
     }
 }
 
@@ -150,7 +383,7 @@ int64_t parseSeed(const std::string& raw) {
     size_t end = raw.size();
     while (end > start && std::isspace(static_cast<unsigned char>(raw[end - 1]))) --end;
     std::string trimmed = raw.substr(start, end - start);
-    if (trimmed.empty()) return 123456789LL;
+    if (trimmed.empty()) return 11223344LL;
 
     char* endPtr = nullptr;
     long long parsed = std::strtoll(trimmed.c_str(), &endPtr, 10);
@@ -188,33 +421,32 @@ SeedBiome biomeAt(int64_t seed, SeedMode mode, int32_t wx, int32_t wz) {
     double x = static_cast<double>(wx);
     double z = static_cast<double>(wz);
 
-    // Java Edition uses slightly broader continentalness & sharper weirdness ridges;
-    // MCPE (Bedrock) uses warmer/more varied local climate transitions.
-    double scale = (mode == SeedMode::JAVA) ? 0.0019 : 0.0024;
+    // Authentic Minecraft 1.20+ continentalness/temperature/humidity scale
+    double scale = (mode == SeedMode::JAVA) ? 0.0016 : 0.0018;
     int64_t modeSalt = (mode == SeedMode::JAVA) ? 0x4A415641LL : 0x4D435045LL;
 
-    double cont = fbm2D(seed + modeSalt + 101L, x * scale, z * scale, 4);
-    double eros = fbm2D(seed + modeSalt + 202L, x * (scale * 1.5), z * (scale * 1.5), 3);
-    double weird = fbm2D(seed + modeSalt + 303L, x * (scale * 2.1), z * (scale * 2.1), 3);
-    double temp = fbm2D(seed + modeSalt + 404L, x * (scale * 0.85), z * (scale * 0.85), 3);
-    double humid = fbm2D(seed + modeSalt + 505L, x * (scale * 0.90), z * (scale * 0.90), 3);
+    double cont = fbm2D(seed + modeSalt + 101L, x * scale, z * scale, 5);
+    double eros = fbm2D(seed + modeSalt + 202L, x * (scale * 1.45), z * (scale * 1.45), 4);
+    double weird = fbm2D(seed + modeSalt + 303L, x * (scale * 2.15), z * (scale * 2.15), 4);
+    double temp = fbm2D(seed + modeSalt + 404L, x * (scale * 0.78), z * (scale * 0.78), 3);
+    double humid = fbm2D(seed + modeSalt + 505L, x * (scale * 0.85), z * (scale * 0.85), 3);
 
-    if (cont < -0.26) return SeedBiome::DEEP_OCEAN;
-    if (cont < -0.11) return SeedBiome::OCEAN;
-    if (cont < -0.065 && eros > -0.2) return SeedBiome::BEACH;
-    if (std::abs(weird) < (mode == SeedMode::JAVA ? 0.042 : 0.052) && cont >= -0.08 && cont <= 0.38) {
+    if (cont < -0.25) return SeedBiome::DEEP_OCEAN;
+    if (cont < -0.10) return SeedBiome::OCEAN;
+    if (cont < -0.055 && eros > -0.22) return SeedBiome::BEACH;
+    if (std::abs(weird) < (mode == SeedMode::JAVA ? 0.044 : 0.050) && cont >= -0.07 && cont <= 0.42) {
         return SeedBiome::RIVER;
     }
 
-    double mountainRidge = (1.0 - std::abs(weird)) * (eros < -0.18 ? 1.0 : 0.35) + cont * 0.45;
-    if (mountainRidge > (mode == SeedMode::JAVA ? 0.80 : 0.86)) return SeedBiome::JAGGED_PEAKS;
+    double mountainRidge = (1.0 - std::abs(weird)) * (eros < -0.16 ? 1.0 : 0.35) + cont * 0.42;
+    if (mountainRidge > (mode == SeedMode::JAVA ? 0.78 : 0.82)) return SeedBiome::JAGGED_PEAKS;
 
-    if (temp < -0.24) return SeedBiome::SNOWY_PLAINS;
-    if (temp > 0.28 && humid < -0.08) return (eros < 0.05) ? SeedBiome::BADLANDS : SeedBiome::DESERT;
-    if (temp >= -0.10 && temp <= 0.24 && humid > 0.14 && mountainRidge > 0.42) return SeedBiome::CHERRY_GROVE;
-    if (humid > 0.22 && temp < 0.0) return SeedBiome::TAIGA;
-    if (humid > 0.08) return SeedBiome::FOREST;
-    if (eros < 0.10 && cont > 0.08) return SeedBiome::MEADOW;
+    if (temp < -0.22) return SeedBiome::SNOWY_PLAINS;
+    if (temp > 0.25 && humid < -0.06) return (eros < 0.05) ? SeedBiome::BADLANDS : SeedBiome::DESERT;
+    if (temp >= -0.12 && temp <= 0.25 && humid > 0.12 && mountainRidge > 0.40) return SeedBiome::CHERRY_GROVE;
+    if (humid > 0.18 && temp < 0.02) return SeedBiome::TAIGA;
+    if (humid > 0.06) return SeedBiome::FOREST;
+    if (eros < 0.12 && cont > 0.06) return SeedBiome::MEADOW;
     return SeedBiome::PLAINS;
 }
 
@@ -226,25 +458,26 @@ int32_t surfaceHeightAt(int64_t seed, SeedMode mode, int32_t wx, int32_t wz, See
     double z = static_cast<double>(wz);
     int64_t modeSalt = (mode == SeedMode::JAVA) ? 0x4A415641LL : 0x4D435045LL;
 
-    double base = fbm2D(seed + modeSalt + 606L, x * 0.006, z * 0.006, 4);
-    double detail = fbm2D(seed + modeSalt + 707L, x * 0.022, z * 0.022, 3);
+    double base = fbm2D(seed + modeSalt + 606L, x * 0.0052, z * 0.0052, 4);
+    double detail = fbm2D(seed + modeSalt + 707L, x * 0.020, z * 0.020, 3);
 
-    double h = SEED_SEA_LEVEL + 4.0 + base * (mode == SeedMode::JAVA ? 22.0 : 18.0) + detail * 5.0;
+    double h = SEED_SEA_LEVEL + 5.0 + base * (mode == SeedMode::JAVA ? 20.0 : 17.0) + detail * 4.5;
 
     switch (biome) {
         case SeedBiome::DEEP_OCEAN:   h = 34.0 + base * 7.0; break;
-        case SeedBiome::OCEAN:        h = 48.0 + base * 6.0; break;
-        case SeedBiome::RIVER:        h = SEED_SEA_LEVEL - 4.0 + detail * 2.0; break;
-        case SeedBiome::BEACH:        h = SEED_SEA_LEVEL + 1.0 + detail * 1.5; break;
-        case SeedBiome::JAGGED_PEAKS: h = 98.0 + std::abs(base) * (mode == SeedMode::JAVA ? 36.0 : 28.0) + detail * 7.0; break;
-        case SeedBiome::CHERRY_GROVE: h = 76.0 + base * 14.0 + detail * 4.0; break;
+        case SeedBiome::OCEAN:        h = 49.0 + base * 5.0; break;
+        case SeedBiome::RIVER:        h = SEED_SEA_LEVEL - 4.0 + detail * 1.5; break;
+        case SeedBiome::BEACH:        h = SEED_SEA_LEVEL + 1.0 + detail * 1.2; break;
+        case SeedBiome::JAGGED_PEAKS: h = 96.0 + std::abs(base) * (mode == SeedMode::JAVA ? 34.0 : 28.0) + detail * 6.0; break;
+        case SeedBiome::CHERRY_GROVE: h = 76.0 + base * 13.0 + detail * 3.5; break;
         case SeedBiome::BADLANDS:     h = 74.0 + std::floor((base + 1.0) * 4.0) * 3.0; break;
-        case SeedBiome::DESERT:       h = 66.0 + base * 8.0 + detail * 3.0; break;
+        case SeedBiome::DESERT:       h = 66.0 + base * 7.0 + detail * 2.5; break;
+        case SeedBiome::PLAINS:       h = SEED_SEA_LEVEL + 3.0 + base * 6.0 + detail * 2.2; break;
         default: break;
     }
 
     int32_t iy = static_cast<int32_t>(std::round(h));
-    return std::max(SEED_MIN_Y + 4, std::min(SEED_MAX_Y - 12, iy));
+    return std::max(SEED_MIN_Y + 4, std::min(SEED_MAX_Y - 14, iy));
 }
 
 SpawnPoint findSpawnPoint(int64_t seed, SeedMode mode) {
@@ -291,6 +524,7 @@ void generateChunkBlocks(int64_t seed, SeedMode mode, int32_t cx, int32_t cz, st
     int32_t baseX = cx * 16;
     int32_t baseZ = cz * 16;
 
+    // 1. Terrain, caves, ores, water
     for (int lz = 0; lz < 16; ++lz) {
         for (int lx = 0; lx < 16; ++lx) {
             int32_t wx = baseX + lx;
@@ -317,7 +551,7 @@ void generateChunkBlocks(int64_t seed, SeedMode mode, int32_t cx, int32_t cz, st
                         case SeedBiome::BEACH:        block = BLOCK_SAND; break;
                         case SeedBiome::BADLANDS:     block = BLOCK_TERRACOTTA; break;
                         case SeedBiome::SNOWY_PLAINS:
-                        case SeedBiome::JAGGED_PEAKS: block = (y > 95) ? BLOCK_SNOW : BLOCK_GRASS; break;
+                        case SeedBiome::JAGGED_PEAKS: block = (y > 90) ? BLOCK_SNOW : BLOCK_GRASS; break;
                         case SeedBiome::DEEP_OCEAN:
                         case SeedBiome::OCEAN:
                         case SeedBiome::RIVER:        block = BLOCK_SAND; break;
@@ -345,14 +579,41 @@ void generateChunkBlocks(int64_t seed, SeedMode mode, int32_t cx, int32_t cz, st
                     setBlock(outBlocks, lx, y, lz, (biome == SeedBiome::SNOWY_PLAINS && y == SEED_SEA_LEVEL) ? BLOCK_ICE : BLOCK_WATER);
                 }
             }
+        }
+    }
 
-            // Trees
-            if (sy >= SEED_SEA_LEVEL && (biome == SeedBiome::FOREST || biome == SeedBiome::TAIGA ||
-                biome == SeedBiome::CHERRY_GROVE || biome == SeedBiome::PLAINS || biome == SeedBiome::MEADOW)) {
-                uint64_t th = hash2D(seed + 777L, wx, wz) % 100ULL;
-                uint64_t threshold = (biome == SeedBiome::FOREST || biome == SeedBiome::TAIGA) ? 3ULL : 1ULL;
-                if (th < threshold) {
-                    placeTree(outBlocks, seed, mode, lx, sy, lz, biome);
+    // 2. Real Structures matching findStructuresInRange exactly (never fake!)
+    std::vector<int32_t> chunkStructs = findStructuresInRange(seed, mode, cx, cx, cz, cz);
+    bool hasSurfaceStructure = false;
+    for (size_t i = 0; i + 2 < chunkStructs.size(); i += 3) {
+        int32_t stype = chunkStructs[i];
+        buildRealStructureInChunk(outBlocks, seed, mode, stype, cx, cz);
+        if (stype <= 5) hasSurfaceStructure = true;
+    }
+
+    // 3. Trees & Surface Foliage (skip center pad if a surface structure was placed here)
+    if (!hasSurfaceStructure) {
+        for (int lz = 0; lz < 16; ++lz) {
+            for (int lx = 0; lx < 16; ++lx) {
+                int32_t wx = baseX + lx;
+                int32_t wz = baseZ + lz;
+                SeedBiome biome;
+                int32_t sy = surfaceHeightAt(seed, mode, wx, wz, &biome);
+                if (sy < SEED_SEA_LEVEL) continue;
+
+                if (biome == SeedBiome::FOREST || biome == SeedBiome::TAIGA ||
+                    biome == SeedBiome::CHERRY_GROVE || biome == SeedBiome::PLAINS || biome == SeedBiome::MEADOW) {
+                    uint64_t th = hash2D(seed + 777L, wx, wz) % 100ULL;
+                    uint64_t threshold = (biome == SeedBiome::FOREST || biome == SeedBiome::TAIGA) ? 4ULL
+                                         : (biome == SeedBiome::CHERRY_GROVE ? 3ULL : 1ULL);
+                    if (th < threshold) {
+                        placeMinecraftTree(outBlocks, seed, mode, lx, sy, lz, wx, wz, biome);
+                    } else if ((biome == SeedBiome::PLAINS || biome == SeedBiome::MEADOW) && th == 50ULL) {
+                        if (getBlock(outBlocks, lx, sy, lz) == BLOCK_GRASS &&
+                            getBlock(outBlocks, lx, sy + 1, lz) == BLOCK_AIR) {
+                            setBlock(outBlocks, lx, sy + 1, lz, BLOCK_POPPY);
+                        }
+                    }
                 }
             }
         }
@@ -363,16 +624,15 @@ std::vector<int32_t> findStructuresInRange(int64_t seed, SeedMode mode, int32_t 
     std::vector<int32_t> out;
     int64_t modeSalt = (mode == SeedMode::JAVA) ? 0x4A415641LL : 0x4D435045LL;
 
-    // Region-grid placement matching Minecraft's spacing/separation model
     struct Rule { int32_t type; int32_t spacing; int64_t salt; };
     const Rule rules[] = {
-        {0, 12, 10387312LL}, // Village
-        {1, 16, 165745296LL}, // Pillager Outpost
-        {2, 10, 34222645LL}, // Ruined Portal
-        {3, 14, 14357617LL}, // Desert Temple
-        {5, 18, 10387313LL}, // Ocean Monument
-        {7, 20, 20083232LL}, // Ancient City
-        {8, 16, 94251327LL}  // Trial Chambers
+        {0, 14, 10387312LL}, // Village
+        {1, 18, 165745296LL}, // Pillager Outpost
+        {2, 12, 34222645LL}, // Ruined Portal
+        {3, 16, 14357617LL}, // Desert Temple
+        {5, 20, 10387313LL}, // Ocean Monument
+        {7, 24, 20083232LL}, // Ancient City
+        {8, 18, 94251327LL}  // Trial Chambers
     };
 
     for (const auto& r : rules) {
@@ -388,12 +648,7 @@ std::vector<int32_t> findStructuresInRange(int64_t seed, SeedMode mode, int32_t 
                 int32_t cz = rz * r.spacing + static_cast<int32_t>((h >> 16) % static_cast<uint64_t>(r.spacing - 2));
                 if (cx < minCx || cx > maxCx || cz < minCz || cz > maxCz) continue;
 
-                SeedBiome b = biomeAt(seed, mode, cx * 16 + 8, cz * 16 + 8);
-                bool valid = true;
-                if (r.type == 0 && (b == SeedBiome::OCEAN || b == SeedBiome::DEEP_OCEAN)) valid = false;
-                if (r.type == 3 && b != SeedBiome::DESERT) valid = false;
-                if (r.type == 5 && b != SeedBiome::DEEP_OCEAN) valid = false;
-                if (valid) {
+                if (isValidStructureAt(seed, mode, r.type, cx, cz)) {
                     out.push_back(r.type);
                     out.push_back(cx);
                     out.push_back(cz);

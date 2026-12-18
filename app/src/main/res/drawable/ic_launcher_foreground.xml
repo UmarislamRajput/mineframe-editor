@@ -1,8 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_launcher_voxel_fg_1797336661654"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 3D Isometric Voxel Cube + Emerald Lens Highlight -->
+    <!-- Top grass face -->
+    <path
+        android:fillColor="#4ADE80"
+        android:pathData="M54,24 L80,39 L54,54 L28,39 Z" />
+    <!-- Top highlight bevel -->
+    <path
+        android:fillColor="#86EFAC"
+        android:pathData="M54,24 L67,31.5 L54,39 L41,31.5 Z" />
+    <!-- Left dirt/obsidian face -->
+    <path
+        android:fillColor="#1E7B42"
+        android:pathData="M28,39 L54,54 L54,84 L28,69 Z" />
+    <!-- Left grass trim -->
+    <path
+        android:fillColor="#2EE66B"
+        android:pathData="M28,39 L54,54 L54,60 L28,45 Z" />
+    <!-- Right deep shade face -->
+    <path
+        android:fillColor="#114C29"
+        android:pathData="M80,39 L54,54 L54,84 L80,69 Z" />
+    <!-- Right grass trim -->
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M80,39 L54,54 L54,60 L80,45 Z" />
+    <!-- Crisp M / Frame Accent -->
+    <path
+        android:strokeColor="#E8FFF1"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M37,55 L37,69 L45,62 L54,73 L63,62 L71,69 L71,55" />
+</vector>

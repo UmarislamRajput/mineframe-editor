@@ -287,7 +287,7 @@ fun ChunkSelectorScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Select Chunks", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                    Text("Choose up to 25 anchor chunks", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    Text("Choose up to 5 chunks", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 }
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -371,6 +371,14 @@ fun ChunkSelectorScreen(
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = TextPrimary
                         )
+                        if (visibleStructures.isNotEmpty()) {
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "• ${visibleStructures.size} structures",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldPrimary
+                            )
+                        }
                         Spacer(Modifier.width(16.dp))
                         Text(
                             text = "x:  ${activeWorldXZ.first}",

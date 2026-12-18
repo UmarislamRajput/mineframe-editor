@@ -217,20 +217,23 @@ object TexturePackManager {
 
     private fun unzipFilteredTextures(bufferedIn: BufferedInputStream, targetDir: File): Int {
         var count = 0
+        val canonicalRoot = targetDir.canonicalPath
         val zipIn = ZipInputStream(bufferedIn)
         var entry = zipIn.nextEntry
         while (entry != null) {
-            val safeName = entry.name.replace('\\', '/')
+            val safeName = entry.name.replace('\\', '/').trimStart('/')
             val lower = safeName.lowercase()
-            if (!entry.isDirectory && !safeName.contains("..") &&
+            if (!entry.isDirectory && safeName.isNotEmpty() &&
                 (lower.endsWith(".png") || lower.endsWith(".mcmeta") || lower.endsWith("manifest.json"))
             ) {
                 val outFile = File(targetDir, safeName)
-                outFile.parentFile?.mkdirs()
-                FileOutputStream(outFile).use { out ->
-                    zipIn.copyTo(out, 16 * 1024)
+                if (outFile.canonicalPath.startsWith(canonicalRoot + File.separator)) {
+                    outFile.parentFile?.mkdirs()
+                    FileOutputStream(outFile).use { out ->
+                        zipIn.copyTo(out, 16 * 1024)
+                    }
+                    if (lower.endsWith(".png")) count++
                 }
-                if (lower.endsWith(".png")) count++
             }
             zipIn.closeEntry()
             entry = zipIn.nextEntry

@@ -1,6 +1,15 @@
 package com.example.ui.screens
 
+import android.graphics.BitmapFactory
 import android.opengl.GLSurfaceView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -106,7 +115,9 @@ private data class LibraryItemEntry(
     val subType: String,
     val skinId: String = "steve",
     val isSlim: Boolean = false,
-    val colorHint: Int = 0xFF2EE66B.toInt()
+    val colorHint: Int = 0xFF2EE66B.toInt(),
+    val assetPath: String? = null,
+    val lightPower: Float = 10f
 )
 
 /**
@@ -120,16 +131,46 @@ fun AddModelScreen(
     onInserted: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val skins by viewModel.skins.collectAsStateWithLifecycle()
 
     var activeCategory by remember { mutableStateOf(SceneObjectType.BLOCK) }
     var search by remember { mutableStateOf("") }
+
+    val customModelLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            viewModel.importCustomModelFromUri(uri)
+            onInserted()
+        }
+    }
 
     val allEntries = remember(skins) {
         buildList {
             BlockRegistry.placeableBlocks().forEach { b ->
                 add(LibraryItemEntry("blk_${b.id}", b.displayName, SceneObjectType.BLOCK, b.id.toString(), colorHint = b.mapColorArgb))
             }
+            // Dynamically index all Minecraft block textures from textures.zip
+            runCatching { context.assets.list("default_textures/textures/block") }.getOrNull()
+                ?.filter { it.endsWith(".png") }
+                ?.sorted()
+                ?.forEach { file ->
+                    val rawName = file.removeSuffix(".png")
+                    val pretty = rawName.split('_').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+                    if (none { it.type == SceneObjectType.BLOCK && it.name.equals(pretty, ignoreCase = true) }) {
+                        add(
+                            LibraryItemEntry(
+                                id = "mcblk_$rawName",
+                                name = pretty,
+                                type = SceneObjectType.BLOCK,
+                                subType = BlockRegistry.STONE.toString(),
+                                assetPath = "default_textures/textures/block/$file"
+                            )
+                        )
+                    }
+                }
             skins.forEach { s ->
                 add(LibraryItemEntry("skin_${s.id}", s.name, SceneObjectType.CHARACTER, s.id, skinId = s.id, isSlim = s.isSlim))
             }
@@ -139,9 +180,32 @@ fun AddModelScreen(
             ItemType.entries.forEach { it ->
                 add(LibraryItemEntry("item_${it.name}", it.label, SceneObjectType.ITEM, it.name, colorHint = it.primaryColor))
             }
+            // Dynamically index all Minecraft item textures from textures.zip
+            runCatching { context.assets.list("default_textures/textures/item") }.getOrNull()
+                ?.filter { it.endsWith(".png") }
+                ?.sorted()
+                ?.forEach { file ->
+                    val rawName = file.removeSuffix(".png")
+                    val pretty = rawName.split('_').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+                    if (none { it.type == SceneObjectType.ITEM && it.name.equals(pretty, ignoreCase = true) }) {
+                        add(
+                            LibraryItemEntry(
+                                id = "mcitem_$rawName",
+                                name = pretty,
+                                type = SceneObjectType.ITEM,
+                                subType = ItemType.DIAMOND_SWORD.name,
+                                assetPath = "default_textures/textures/item/$file"
+                            )
+                        )
+                    }
+                }
             PropType.entries.forEach { p ->
                 add(LibraryItemEntry("prop_${p.name}", p.label, SceneObjectType.PROP, p.name, colorHint = p.primaryColor))
             }
+            add(LibraryItemEntry("light_warm", "Warm Point Light", SceneObjectType.LIGHT, "POINT_WARM", colorHint = 0xFFFFE082.toInt(), lightPower = 12f))
+            add(LibraryItemEntry("light_sun", "Bright Studio Light", SceneObjectType.LIGHT, "POINT_WHITE", colorHint = 0xFFFFFFFF.toInt(), lightPower = 24f))
+            add(LibraryItemEntry("light_emerald", "Emerald Glow Light", SceneObjectType.LIGHT, "POINT_EMERALD", colorHint = 0xFF2EE66B.toInt(), lightPower = 16f))
+            add(LibraryItemEntry("light_moon", "Cool Moonlight", SceneObjectType.LIGHT, "POINT_BLUE", colorHint = 0xFF7DD3FC.toInt(), lightPower = 14f))
         }
     }
 
@@ -241,25 +305,40 @@ fun AddModelScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            // Category Pills (Blocks, Players, Mobs, Items, Others) matching Screenshot 1 Bottom-Left
+            // Category Pills (Blocks, Players, Mobs, Items, Lights, Others + Custom .glb/.gltf/.obj)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CategoryTabPill(Icons.Default.ViewInAr, "Blocks", activeCategory == SceneObjectType.BLOCK) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     activeCategory = SceneObjectType.BLOCK; search = ""
                 }
                 CategoryTabPill(Icons.Default.Person, "Players", activeCategory == SceneObjectType.CHARACTER) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     activeCategory = SceneObjectType.CHARACTER; search = ""
                 }
                 CategoryTabPill(Icons.Default.Pets, "Mobs", activeCategory == SceneObjectType.MOB) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     activeCategory = SceneObjectType.MOB; search = ""
                 }
                 CategoryTabPill(Icons.Default.Handyman, "Items", activeCategory == SceneObjectType.ITEM) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     activeCategory = SceneObjectType.ITEM; search = ""
                 }
+                CategoryTabPill(Icons.Default.Lightbulb, "Lights", activeCategory == SceneObjectType.LIGHT) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    activeCategory = SceneObjectType.LIGHT; search = ""
+                }
                 CategoryTabPill(Icons.Default.Category, "Others", activeCategory == SceneObjectType.PROP) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     activeCategory = SceneObjectType.PROP; search = ""
+                }
+                CategoryTabPill(Icons.Default.UploadFile, "+ .GLB / .OBJ", false) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    customModelLauncher.launch(arrayOf("*/*"))
                 }
             }
 
@@ -308,12 +387,14 @@ fun AddModelScreen(
                         text = "+ Add ${selectedEntry.name} to Scene",
                         icon = Icons.Default.Add,
                         onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.addObjectToScene(
                                 type = selectedEntry.type,
                                 subType = selectedEntry.subType,
                                 name = selectedEntry.name,
                                 skinId = selectedEntry.skinId,
-                                slim = selectedEntry.isSlim
+                                slim = selectedEntry.isSlim,
+                                lightPower = selectedEntry.lightPower
                             )
                             onInserted()
                         },
@@ -408,6 +489,22 @@ private fun CategoryTabPill(
 private fun LibraryItemThumbnail(item: LibraryItemEntry) {
     val context = LocalContext.current
     val atlasVersion by BlockTextureAtlas.atlasVersion.collectAsStateWithLifecycle()
+    if (item.assetPath != null) {
+        val assetBmp = remember(item.assetPath) {
+            runCatching {
+                context.assets.open(item.assetPath).use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()?.asImageBitmap()
+        }
+        if (assetBmp != null) {
+            Image(
+                bitmap = assetBmp,
+                contentDescription = item.name,
+                modifier = Modifier.size(44.dp),
+                filterQuality = FilterQuality.None
+            )
+            return
+        }
+    }
     when (item.type) {
         SceneObjectType.BLOCK -> {
             val bId = item.subType.toShortOrNull() ?: BlockRegistry.GRASS_BLOCK
@@ -459,6 +556,25 @@ private fun LibraryItemThumbnail(item: LibraryItemEntry) {
                 modifier = Modifier.size(44.dp),
                 filterQuality = FilterQuality.None
             )
+        }
+        SceneObjectType.LIGHT -> {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color(item.colorHint).copy(alpha = 0.25f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Lightbulb, contentDescription = item.name, tint = Color(item.colorHint), modifier = Modifier.size(26.dp))
+            }
+        }
+        SceneObjectType.CUSTOM_MODEL -> {
+            Box(
+                modifier = Modifier.size(44.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.ViewInAr, contentDescription = item.name, tint = EmeraldPrimary, modifier = Modifier.size(26.dp))
+            }
         }
     }
 }

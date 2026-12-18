@@ -570,6 +570,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             meshData = e.meshData,
             objects = p?.sceneObjects ?: emptyList(),
             selectedObjectId = e.selectedObjectId,
+            selectedBodyPart = e.selectedBodyPart,
             activeTransformTool = e.transformTool,
             camera = p?.camera ?: CameraSettings(),
             lighting = p?.lighting ?: LightingSettings(),
@@ -742,7 +743,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         subType: String,
         name: String,
         skinId: String = "steve",
-        slim: Boolean = false
+        slim: Boolean = false,
+        lightPower: Float = 10f,
+        customModelPath: String? = null
     ) {
         val e = _editor.value
         val p = e.activeProject ?: return
@@ -755,10 +758,109 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             skinId = skinId,
             slimModel = slim,
             transform = Transform3D(posX = cam.targetX, posY = (cam.targetY - 1f).coerceAtLeast(0f), posZ = cam.targetZ),
-            showOuterLayer = true
+            showOuterLayer = true,
+            lightPower = lightPower,
+            customModelPath = customModelPath
         )
         updateProject(p.copy(sceneObjects = p.sceneObjects + newObj), autosave = true)
         _editor.value = _editor.value.copy(selectedObjectId = newObj.id, selectedBodyPart = BodyPart.ALL)
+    }
+
+    fun cycleTransformTool(): TransformTool {
+        val next = when (_editor.value.transformTool) {
+            TransformTool.SELECT -> TransformTool.MOVE
+            TransformTool.MOVE -> TransformTool.ROTATE
+            TransformTool.ROTATE -> TransformTool.SCALE
+            TransformTool.SCALE -> TransformTool.SELECT
+        }
+        setTransformTool(next)
+        return next
+    }
+
+    fun setSelectedLightPower(power: Float) {
+        val e = _editor.value
+        val p = e.activeProject ?: return
+        val selId = e.selectedObjectId ?: return
+        val clamped = power.coerceIn(0.5f, 100f)
+        val updated = p.sceneObjects.map { obj ->
+            if (obj.id == selId && obj.type == SceneObjectType.LIGHT) {
+                obj.copy(lightPower = clamped)
+            } else obj
+        }
+        updateProject(p.copy(sceneObjects = updated), autosave = true)
+    }
+
+    fun setSelectedLightColor(colorArgb: Int) {
+        val e = _editor.value
+        val p = e.activeProject ?: return
+        val selId = e.selectedObjectId ?: return
+        val updated = p.sceneObjects.map { obj ->
+            if (obj.id == selId && obj.type == SceneObjectType.LIGHT) {
+                obj.copy(lightColorArgb = colorArgb)
+            } else obj
+        }
+        updateProject(p.copy(sceneObjects = updated), autosave = true)
+    }
+
+    fun toggleDayNight(): LightingPreset {
+        val cur = _editor.value.activeProject?.lighting?.preset ?: LightingPreset.BRIGHT_DAY
+        val next = if (cur == LightingPreset.NIGHT) LightingPreset.BRIGHT_DAY else LightingPreset.NIGHT
+        updateLighting { curLight -> LightingSettings.fromPreset(next).copy(weather = curLight.weather) }
+        _toastMessage.value = if (next == LightingPreset.NIGHT) "Switched to Night" else "Switched to Day"
+        return next
+    }
+
+    fun cycleWeather(): WeatherMode {
+        val cur = _editor.value.activeProject?.lighting?.weather ?: WeatherMode.CLEAR
+        val next = when (cur) {
+            WeatherMode.CLEAR -> WeatherMode.RAIN
+            WeatherMode.RAIN -> WeatherMode.THUNDERSTORM
+            WeatherMode.THUNDERSTORM -> WeatherMode.CLEAR
+            WeatherMode.MIST -> WeatherMode.RAIN
+        }
+        updateLighting { it.copy(weather = next) }
+        _toastMessage.value = "Weather: ${next.label}"
+        return next
+    }
+
+    fun importCustomModelFromUri(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val (label, path) = withContext(Dispatchers.IO) {
+                    com.example.render3d.CustomModelLoader.importModelFromUri(getApplication(), uri)
+                }
+                addObjectToScene(
+                    type = SceneObjectType.CUSTOM_MODEL,
+                    subType = label,
+                    name = label,
+                    customModelPath = path
+                )
+                _toastMessage.value = "Added 3D Model '$label'"
+            } catch (e: Exception) {
+                _toastMessage.value = e.message ?: "Failed to load .glb / .gltf / .obj model."
+            }
+        }
+    }
+
+    fun importCustomShaderFromUri(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val (name, settings) = withContext(Dispatchers.IO) {
+                    com.example.render3d.CustomModelLoader.importShaderPackFromUri(getApplication(), uri)
+                }
+                updateLighting { settings }
+                _toastMessage.value = "Applied shader '$name'"
+            } catch (e: Exception) {
+                _toastMessage.value = e.message ?: "Failed to import shader pack."
+            }
+        }
+    }
+
+    fun importGallerySkinForSelectedCharacter(uri: Uri) {
+        val customName = "Gallery Skin ${(System.currentTimeMillis() % 1000)}"
+        importSkinFromUri(uri, customName, false) { asset ->
+            setCharacterSkin(asset)
+        }
     }
 
     fun updateSelectedObjectTransform(updater: (Transform3D) -> Transform3D) {
