@@ -924,6 +924,29 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         updateProject(p.copy(sceneObjects = updated), autosave = true)
     }
 
+    fun toggleBodyPartVisibility(partKey: String) {
+        val e = _editor.value
+        val p = e.activeProject ?: return
+        val selId = e.selectedObjectId ?: return
+        val updated = p.sceneObjects.map { obj ->
+            if (obj.id == selId) {
+                val next = obj.hiddenParts.toMutableSet()
+                if (!next.add(partKey)) next.remove(partKey)
+                obj.copy(hiddenParts = next)
+            } else obj
+        }
+        updateProject(p.copy(sceneObjects = updated), autosave = false)
+    }
+
+    fun saveCustomPose(name: String) {
+        val sel = _editor.value.activeProject?.sceneObjects?.find { it.id == _editor.value.selectedObjectId } ?: return
+        _customPoses.value = _customPoses.value + (name.trim().ifEmpty { "Custom ${_customPoses.value.size + 1}" } to sel.pose)
+        _toastMessage.value = "Saved pose '$name'"
+    }
+
+    private val _customPoses = MutableStateFlow<List<Pair<String, PoseJoints>>>(emptyList())
+    val customPoses: StateFlow<List<Pair<String, PoseJoints>>> = _customPoses.asStateFlow()
+
     fun setCharacterSkin(skin: SkinAsset) {
         val e = _editor.value
         val p = e.activeProject ?: return

@@ -389,7 +389,8 @@ data class SceneObject(
     val showOuterLayer: Boolean = true,
     val lightPower: Float = 10f,
     val lightColorArgb: Int = 0xFFFFE599.toInt(),
-    val customModelPath: String? = null
+    val customModelPath: String? = null,
+    val hiddenParts: Set<String> = emptySet()
 )
 
 enum class TransformTool(val label: String) {

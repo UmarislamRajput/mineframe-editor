@@ -199,7 +199,7 @@ object EntityMeshBuilder {
         val px = 1f / 16f // 1 Minecraft pixel = 1/16 block
 
         when (obj.type) {
-            SceneObjectType.CHARACTER -> buildCharacter(mesh, obj.pose, obj.slimModel, obj.showOuterLayer, px)
+            SceneObjectType.CHARACTER -> buildCharacter(mesh, obj.pose, obj.slimModel, obj.showOuterLayer, px, obj.hiddenParts)
             SceneObjectType.MOB -> {
                 val mob = runCatching { MobType.valueOf(obj.subType) }.getOrDefault(MobType.CREEPER)
                 buildMob(mesh, identity, mob, px)
@@ -298,7 +298,8 @@ object EntityMeshBuilder {
         pose: PoseJoints,
         slim: Boolean,
         showOuterLayer: Boolean,
-        px: Float
+        px: Float,
+        hiddenParts: Set<String> = emptySet()
     ) {
         val armW = if (slim) 3 else 4
         val root = FloatArray(16).apply {
@@ -321,8 +322,10 @@ object EntityMeshBuilder {
             )
             Matrix.translateM(this, 0, 0f, -6f * px, 0f)
         }
-        mesh.addBox(torsoM, 0f, 6f * px, 0f, 8f * px, 12f * px, 4f * px, Color.WHITE, mcSkinUvBox(16, 16, 8, 12, 4))
-        if (showOuterLayer) {
+        if (!hiddenParts.contains("BODY")) {
+            mesh.addBox(torsoM, 0f, 6f * px, 0f, 8f * px, 12f * px, 4f * px, Color.WHITE, mcSkinUvBox(16, 16, 8, 12, 4))
+        }
+        if (showOuterLayer && !hiddenParts.contains("BODY_LAYER")) {
             mesh.addBox(torsoM, 0f, 6f * px, 0f, 8.6f * px, 12.6f * px, 4.6f * px, Color.WHITE, mcSkinUvBox(16, 32, 8, 12, 4))
         }
 
