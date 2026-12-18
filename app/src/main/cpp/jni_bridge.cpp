@@ -94,4 +94,17 @@ Java_com_example_nativecore_NativeEngine_nativeBuildVoxelMesh(JNIEnv* env, jobje
     return out;
 }
 
+JNIEXPORT jintArray JNICALL
+Java_com_example_nativecore_NativeEngine_nativeFindStructures(
+    JNIEnv* env, jobject, jlong seed, jint mode, jint minCx, jint maxCx, jint minCz, jint maxCz
+) {
+    SeedMode m = (mode == 1) ? SeedMode::JAVA : SeedMode::MCPE;
+    std::vector<int32_t> res = findStructuresInRange(static_cast<int64_t>(seed), m, minCx, maxCx, minCz, maxCz);
+    jintArray out = env->NewIntArray(static_cast<jsize>(res.size()));
+    if (out && !res.empty()) {
+        env->SetIntArrayRegion(out, 0, static_cast<jsize>(res.size()), res.data());
+    }
+    return out;
+}
+
 } // extern "C"

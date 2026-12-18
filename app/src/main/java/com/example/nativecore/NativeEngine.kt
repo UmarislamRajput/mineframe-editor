@@ -20,4 +20,5 @@ object NativeEngine {
     external fun nativeGenerateChunk(seed: Long, mode: Int, cx: Int, cz: Int): ShortArray
     external fun nativeSnappyDecompress(compressed: ByteArray): ByteArray
     external fun nativeBuildVoxelMesh(blocks: ShortArray, sizeX: Int, sizeY: Int, sizeZ: Int): FloatArray
+    external fun nativeFindStructures(seed: Long, mode: Int, minCx: Int, maxCx: Int, minCz: Int, maxCz: Int): IntArray
 }

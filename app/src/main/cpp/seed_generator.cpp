@@ -359,4 +359,49 @@ void generateChunkBlocks(int64_t seed, SeedMode mode, int32_t cx, int32_t cz, st
     }
 }
 
+std::vector<int32_t> findStructuresInRange(int64_t seed, SeedMode mode, int32_t minCx, int32_t maxCx, int32_t minCz, int32_t maxCz) {
+    std::vector<int32_t> out;
+    int64_t modeSalt = (mode == SeedMode::JAVA) ? 0x4A415641LL : 0x4D435045LL;
+
+    // Region-grid placement matching Minecraft's spacing/separation model
+    struct Rule { int32_t type; int32_t spacing; int64_t salt; };
+    const Rule rules[] = {
+        {0, 12, 10387312LL}, // Village
+        {1, 16, 165745296LL}, // Pillager Outpost
+        {2, 10, 34222645LL}, // Ruined Portal
+        {3, 14, 14357617LL}, // Desert Temple
+        {5, 18, 10387313LL}, // Ocean Monument
+        {7, 20, 20083232LL}, // Ancient City
+        {8, 16, 94251327LL}  // Trial Chambers
+    };
+
+    for (const auto& r : rules) {
+        int32_t regMinX = static_cast<int32_t>(std::floor(static_cast<double>(minCx) / r.spacing));
+        int32_t regMaxX = static_cast<int32_t>(std::floor(static_cast<double>(maxCx) / r.spacing));
+        int32_t regMinZ = static_cast<int32_t>(std::floor(static_cast<double>(minCz) / r.spacing));
+        int32_t regMaxZ = static_cast<int32_t>(std::floor(static_cast<double>(maxCz) / r.spacing));
+
+        for (int32_t rx = regMinX; rx <= regMaxX; ++rx) {
+            for (int32_t rz = regMinZ; rz <= regMaxZ; ++rz) {
+                uint64_t h = hash2D(seed + modeSalt + r.salt, rx, rz);
+                int32_t cx = rx * r.spacing + static_cast<int32_t>(h % static_cast<uint64_t>(r.spacing - 2));
+                int32_t cz = rz * r.spacing + static_cast<int32_t>((h >> 16) % static_cast<uint64_t>(r.spacing - 2));
+                if (cx < minCx || cx > maxCx || cz < minCz || cz > maxCz) continue;
+
+                SeedBiome b = biomeAt(seed, mode, cx * 16 + 8, cz * 16 + 8);
+                bool valid = true;
+                if (r.type == 0 && (b == SeedBiome::OCEAN || b == SeedBiome::DEEP_OCEAN)) valid = false;
+                if (r.type == 3 && b != SeedBiome::DESERT) valid = false;
+                if (r.type == 5 && b != SeedBiome::DEEP_OCEAN) valid = false;
+                if (valid) {
+                    out.push_back(r.type);
+                    out.push_back(cx);
+                    out.push_back(cz);
+                }
+            }
+        }
+    }
+    return out;
+}
+
 } // namespace mineframe

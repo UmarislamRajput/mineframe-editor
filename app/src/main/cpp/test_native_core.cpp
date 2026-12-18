@@ -47,8 +47,11 @@ int main() {
     assert(dec.size() == 5);
     assert(std::string(dec.begin(), dec.end()) == "hello");
 
-    std::cout << "All C++ native core tests passed! (MCPE spawn: "
-              << spMcpe.x << "," << spMcpe.y << "," << spMcpe.z
-              << " | Java spawn: " << spJava.x << "," << spJava.y << "," << spJava.z << ")\n";
+    // 7. Chunkbase-style structure finder
+    auto structs = findStructuresInRange(11223344LL, SeedMode::MCPE, -32, 32, -32, 32);
+    assert(!structs.empty() && (structs.size() % 3 == 0));
+
+    std::cout << "All C++ native core tests passed! (Structures found in [-32..32]: "
+              << (structs.size() / 3) << ")\n";
     return 0;
 }

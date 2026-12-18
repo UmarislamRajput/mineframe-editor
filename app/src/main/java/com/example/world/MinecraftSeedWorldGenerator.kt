@@ -15,6 +15,24 @@ enum class SeedGenMode(val id: Int, val label: String) {
     JAVA(1, "Java Gen")
 }
 
+enum class StructureType(val id: Int, val label: String, val badge: String, val colorArgb: Int) {
+    VILLAGE(0, "Village", "V", 0xFF4ADE80.toInt()),
+    OUTPOST(1, "Pillager Outpost", "P", 0xFFF87171.toInt()),
+    RUINED_PORTAL(2, "Ruined Portal", "R", 0xFFC084FC.toInt()),
+    DESERT_TEMPLE(3, "Desert Temple", "D", 0xFFFACC15.toInt()),
+    MANSION(4, "Woodland Mansion", "M", 0xFFA16207.toInt()),
+    MONUMENT(5, "Ocean Monument", "O", 0xFF38BDF8.toInt()),
+    STRONGHOLD(6, "Stronghold", "S", 0xFF94A3B8.toInt()),
+    ANCIENT_CITY(7, "Ancient City", "A", 0xFF2DD4BF.toInt()),
+    TRIAL_CHAMBERS(8, "Trial Chambers", "T", 0xFFFB923C.toInt())
+}
+
+data class StructurePin(
+    val type: StructureType,
+    val chunkX: Int,
+    val chunkZ: Int
+)
+
 enum class SeedBiome(val label: String, val mapColorArgb: Int) {
     DEEP_OCEAN("Deep Ocean", 0xFF1A438A.toInt()),
     OCEAN("Ocean", 0xFF285EB8.toInt()),
@@ -40,6 +58,31 @@ object MinecraftSeedWorldGenerator {
     const val SEA_LEVEL = 62
     const val MIN_Y = -16
     const val MAX_Y = 144
+
+    fun findStructuresInRange(
+        seed: Long,
+        mode: SeedGenMode,
+        minCx: Int,
+        maxCx: Int,
+        minCz: Int,
+        maxCz: Int
+    ): List<StructurePin> {
+        if (!NativeEngine.isLoaded) return emptyList()
+        val raw = NativeEngine.nativeFindStructures(seed, mode.id, minCx, maxCx, minCz, maxCz)
+        val out = ArrayList<StructurePin>(raw.size / 3)
+        var i = 0
+        while (i + 2 < raw.size) {
+            val typeId = raw[i]
+            val cx = raw[i + 1]
+            val cz = raw[i + 2]
+            val type = StructureType.entries.firstOrNull { it.id == typeId }
+            if (type != null) {
+                out.add(StructurePin(type, cx, cz))
+            }
+            i += 3
+        }
+        return out
+    }
 
     fun parseSeed(raw: String): Long {
         val trimmed = raw.trim()

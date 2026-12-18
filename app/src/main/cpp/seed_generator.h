@@ -77,4 +77,8 @@ void render2DPreviewPixels(int64_t seed, SeedMode mode, int32_t cx, int32_t cz, 
 // Fills 16 * 16 * SEED_HEIGHT block IDs: index = (ly * 16 + lz) * 16 + lx, where ly = y - SEED_MIN_Y
 void generateChunkBlocks(int64_t seed, SeedMode mode, int32_t cx, int32_t cz, std::vector<int16_t>& outBlocks);
 
+// Chunkbase-style structure finder: returns flat [type, cx, cz, ...]
+// Types: 0=Village, 1=Outpost, 2=RuinedPortal, 3=DesertTemple, 4=Mansion, 5=Monument, 6=Stronghold, 7=AncientCity, 8=TrialChambers
+std::vector<int32_t> findStructuresInRange(int64_t seed, SeedMode mode, int32_t minCx, int32_t maxCx, int32_t minCz, int32_t maxCz);
+
 } // namespace mineframe
