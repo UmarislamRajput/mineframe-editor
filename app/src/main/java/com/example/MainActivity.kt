@@ -6,6 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -118,7 +123,23 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize()) {
                     NavHost(
                         navController = navController,
-                        startDestination = Routes.HOME
+                        startDestination = Routes.HOME,
+                        enterTransition = {
+                            slideInHorizontally(initialOffsetX = { it / 6 }, animationSpec = tween(240)) +
+                                fadeIn(animationSpec = tween(220))
+                        },
+                        exitTransition = {
+                            slideOutHorizontally(targetOffsetX = { -it / 8 }, animationSpec = tween(220)) +
+                                fadeOut(animationSpec = tween(180))
+                        },
+                        popEnterTransition = {
+                            slideInHorizontally(initialOffsetX = { -it / 6 }, animationSpec = tween(240)) +
+                                fadeIn(animationSpec = tween(220))
+                        },
+                        popExitTransition = {
+                            slideOutHorizontally(targetOffsetX = { it / 6 }, animationSpec = tween(220)) +
+                                fadeOut(animationSpec = tween(180))
+                        }
                     ) {
                         composable(Routes.HOME) {
                             HomeScreen(

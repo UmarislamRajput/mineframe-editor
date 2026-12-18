@@ -1,10 +1,16 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -25,11 +31,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -114,23 +123,52 @@ fun GlassCard(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
     onClick: (() -> Unit)? = null,
-    cornerRadius: Dp = 18.dp,
+    cornerRadius: Dp = 20.dp,
     content: @Composable () -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
-    val borderColor = if (highlighted) EmeraldPrimary else GlassBorder
-    val bgColor = if (highlighted) Color(0xFF132219) else CharcoalCard.copy(alpha = 0.88f)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && onClick != null) 0.972f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "glassCardScale"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (highlighted) EmeraldPrimary else GlassBorder,
+        label = "glassCardBorder"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (highlighted) Color(0xFF132219) else CharcoalCard.copy(alpha = 0.84f),
+        label = "glassCardBg"
+    )
+    val glassBorderBrush = Brush.verticalGradient(
+        colors = listOf(
+            if (highlighted) EmeraldPrimary.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.22f),
+            borderColor.copy(alpha = 0.45f)
+        )
+    )
     Surface(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .then(
-                if (highlighted) Modifier.shadow(14.dp, shape, ambientColor = EmeraldGlow, spotColor = EmeraldGlow)
-                else Modifier
+                if (highlighted) Modifier.shadow(16.dp, shape, ambientColor = EmeraldGlow, spotColor = EmeraldGlow)
+                else Modifier.shadow(8.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
             )
             .clip(shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null) Modifier.clickable(
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.foundation.LocalIndication.current,
+                    onClick = onClick
+                ) else Modifier
+            ),
         shape = shape,
         color = bgColor,
-        border = BorderStroke(if (highlighted) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(if (highlighted) 1.5.dp else 1.dp, glassBorderBrush),
         content = content
     )
 }
@@ -145,16 +183,35 @@ fun CircleIconButton(
     active: Boolean = false,
     size: Dp = 44.dp
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "circleBtnScale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (active) EmeraldDark else CharcoalElevated.copy(alpha = 0.86f),
+        label = "circleBtnBg"
+    )
     Surface(
         modifier = modifier
             .minimumInteractiveComponentSize()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .size(size)
             .clip(CircleShape)
             .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick
+            ),
         shape = CircleShape,
-        color = if (active) EmeraldDark else CharcoalElevated.copy(alpha = 0.86f),
-        border = BorderStroke(1.dp, if (active) EmeraldPrimary else GlassBorder)
+        color = bgColor,
+        border = BorderStroke(1.dp, if (active) EmeraldPrimary else Color.White.copy(alpha = 0.18f))
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -191,19 +248,35 @@ fun EmeraldGlowButton(
     testTag: String = ""
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "emeraldBtnScale"
+    )
     Surface(
         modifier = modifier
             .minimumInteractiveComponentSize()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .then(
                 if (enabled) Modifier.shadow(18.dp, shape, ambientColor = EmeraldPrimary, spotColor = EmeraldPrimary)
                 else Modifier
             )
             .clip(shape)
             .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick
+            ),
         shape = shape,
         color = if (enabled) EmeraldPrimary else CharcoalElevated,
-        border = BorderStroke(1.dp, if (enabled) Color(0xFF70F59C) else SubtleBorder)
+        border = BorderStroke(1.dp, if (enabled) Color(0xFF8EF7B2) else SubtleBorder)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
