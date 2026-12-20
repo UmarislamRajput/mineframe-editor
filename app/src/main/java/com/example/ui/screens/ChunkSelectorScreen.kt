@@ -180,10 +180,10 @@ fun ChunkSelectorScreen(
     var inspectedBlock by remember(world.id) { mutableStateOf<Pair<Int, Int>?>(null) }
 
     // Dynamically generate 2D preview tiles for seed-backed worlds as the user pans/zooms
-    LaunchedEffect(world.id, panOffset, zoomPx, canvasSize) {
+    LaunchedEffect(world.id, panOffset, zoomPx, canvasSize, chunkPreviews.size) {
         val seed = world.seed ?: return@LaunchedEffect
-        if (canvasSize.width <= 1 || canvasSize.height <= 1 || zoomPx < 10f) return@LaunchedEffect
-        delay(100)
+        if (canvasSize.width <= 1 || canvasSize.height <= 1 || zoomPx < 6f) return@LaunchedEffect
+        delay(20)
         val tilePx = zoomPx
         val originX = canvasSize.width * 0.5f + panOffset.x - anchorChunkX * tilePx
         val originZ = canvasSize.height * 0.5f + panOffset.y - anchorChunkZ * tilePx
@@ -204,7 +204,7 @@ fun ChunkSelectorScreen(
         if (missing.isEmpty()) return@LaunchedEffect
         val toRender = missing
             .sortedBy { hypot((it.x - centerCx).toDouble(), (it.z - centerCz).toDouble()) }
-            .take(72)
+            .take(160)
         val generated = withContext(Dispatchers.Default) {
             toRender.map { coord ->
                 coord to MinecraftSeedWorldGenerator.render2DPreviewBitmap(seed, coord.x, coord.z, world.seedGenMode())
@@ -234,12 +234,26 @@ fun ChunkSelectorScreen(
             )
         }
     }
-    val structurePaint = remember {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            textAlign = android.graphics.Paint.Align.CENTER
-            isFakeBoldText = true
+    val context = LocalContext.current
+    val structureIcons = remember {
+        val map = HashMap<com.example.world.StructureType, Bitmap>()
+        val paths = mapOf(
+            com.example.world.StructureType.VILLAGE to "default_textures/textures/item/emerald.png",
+            com.example.world.StructureType.OUTPOST to "default_textures/textures/item/crossbow_standby.png",
+            com.example.world.StructureType.RUINED_PORTAL to "default_textures/textures/block/crying_obsidian.png",
+            com.example.world.StructureType.DESERT_TEMPLE to "default_textures/textures/block/chiseled_sandstone.png",
+            com.example.world.StructureType.MANSION to "default_textures/textures/item/totem_of_undying.png",
+            com.example.world.StructureType.MONUMENT to "default_textures/textures/item/prismarine_shard.png",
+            com.example.world.StructureType.STRONGHOLD to "default_textures/textures/item/ender_eye.png",
+            com.example.world.StructureType.ANCIENT_CITY to "default_textures/textures/item/echo_shard.png",
+            com.example.world.StructureType.TRIAL_CHAMBERS to "default_textures/textures/item/trial_key.png"
+        )
+        for ((type, path) in paths) {
+            runCatching {
+                context.assets.open(path).use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()?.let { map[type] = it }
         }
+        map
     }
 
     // Determine currently inspected (or map-center) world coordinates and terrain swatch
@@ -627,9 +641,12 @@ fun ChunkSelectorScreen(
                         drawCircle(Color(pin.type.colorArgb), radius = pinRadius, center = center)
                         drawCircle(Color.White, radius = pinRadius, center = center, style = Stroke(width = 2f))
                         drawIntoCanvas { canvas ->
-                            structurePaint.textSize = pinRadius * 1.15f
-                            val yOffset = (structurePaint.descent() + structurePaint.ascent()) * 0.5f
-                            canvas.nativeCanvas.drawText(pin.type.badge, sx, sz - yOffset, structurePaint)
+                            val iconBmp = structureIcons[pin.type]
+                            if (iconBmp != null) {
+                                val r = pinRadius * 0.72f
+                                val dst = android.graphics.RectF(sx - r, sz - r, sx + r, sz + r)
+                                canvas.nativeCanvas.drawBitmap(iconBmp, null, dst, null)
+                            }
                         }
                     }
 

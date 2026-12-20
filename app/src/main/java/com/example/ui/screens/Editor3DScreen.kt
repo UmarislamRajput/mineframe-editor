@@ -12,7 +12,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -161,7 +163,7 @@ fun Editor3DScreen(
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     var activeTab by remember { mutableStateOf(StudioTab.OUTLINER) }
-    var panelOpen by remember { mutableStateOf(true) }
+    var panelOpen by remember { mutableStateOf(false) }
     var showOverflow by remember { mutableStateOf(false) }
 
     val gallerySkinLauncher = rememberLauncherForActivityResult(
@@ -238,6 +240,27 @@ fun Editor3DScreen(
                 ) { viewModel.cycleWeather() }
                 ToolbarIconBtn(Icons.Default.Fullscreen, "Fullscreen") { viewModel.toggleFullscreen() }
 
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = EmeraldPrimary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .testTag("editor_generate_thumbnail_button")
+                        .clickable {
+                            viewModel.generateThumbnailPreview(saveToGallery = false)
+                            onOpenExport()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.RocketLaunch, contentDescription = "Export", tint = Color(0xFF04180B), modifier = Modifier.size(15.dp))
+                        Text("Export", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF04180B))
+                    }
+                }
+
                 Box {
                     ToolbarIconBtn(Icons.Default.MoreVert, "More") { showOverflow = true }
                     DropdownMenu(
@@ -305,42 +328,53 @@ fun Editor3DScreen(
                     )
                 }
 
-                // Right Collapsible Inspector + Far-Right Tab Rail
+                // Right Collapsible Inspector + Far-Right Tab Rail (swipe left to open, swipe right to close)
                 if (!editor.isFullscreen) {
-                    AnimatedVisibility(visible = panelOpen) {
-                        Row(modifier = Modifier.fillMaxHeight()) {
-                            Box(
-                                modifier = Modifier
-                                    .width(268.dp)
-                                    .fillMaxHeight()
-                                    .background(StudioPanel)
-                            ) {
-                                InspectorPanelContent(
-                                    activeTab = activeTab,
-                                    viewModel = viewModel,
-                                    project = project,
-                                    selectedObj = selectedObj,
-                                    selectedBodyPart = editor.selectedBodyPart,
-                                    onOpenSkinEditor = onOpenSkinEditor,
-                                    onOpenGallerySkin = { gallerySkinLauncher.launch("image/*") }
-                                )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .pointerInput(Unit) {
+                                detectHorizontalDragGestures { _, dragAmount ->
+                                    if (dragAmount < -18f) panelOpen = true
+                                    else if (dragAmount > 18f) panelOpen = false
+                                }
                             }
-                            HorizontalDivider(modifier = Modifier.fillMaxHeight().width(1.dp), color = StudioBorder)
+                    ) {
+                        AnimatedVisibility(visible = panelOpen) {
+                            Row(modifier = Modifier.fillMaxHeight()) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(268.dp)
+                                        .fillMaxHeight()
+                                        .background(StudioPanel)
+                                ) {
+                                    InspectorPanelContent(
+                                        activeTab = activeTab,
+                                        viewModel = viewModel,
+                                        project = project,
+                                        selectedObj = selectedObj,
+                                        selectedBodyPart = editor.selectedBodyPart,
+                                        onOpenSkinEditor = onOpenSkinEditor,
+                                        onOpenGallerySkin = { gallerySkinLauncher.launch("image/*") }
+                                    )
+                                }
+                                HorizontalDivider(modifier = Modifier.fillMaxHeight().width(1.dp), color = StudioBorder)
+                            }
                         }
-                    }
 
-                    RightTabRail(
-                        activeTab = activeTab,
-                        panelOpen = panelOpen,
-                        onSelectTab = { tab ->
-                            if (activeTab == tab && panelOpen) {
-                                panelOpen = false
-                            } else {
-                                activeTab = tab
-                                panelOpen = true
+                        RightTabRail(
+                            activeTab = activeTab,
+                            panelOpen = panelOpen,
+                            onSelectTab = { tab ->
+                                if (activeTab == tab && panelOpen) {
+                                    panelOpen = false
+                                } else {
+                                    activeTab = tab
+                                    panelOpen = true
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
         } else {
