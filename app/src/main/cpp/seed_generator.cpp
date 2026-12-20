@@ -3,6 +3,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cctype>
+#include <mutex>
+
+extern "C" {
+#include "cubiomes/generator.h"
+#include "cubiomes/finders.h"
+}
 
 namespace mineframe {
 
@@ -417,13 +423,95 @@ uint32_t biomeMapColorArgb(SeedBiome biome) {
     return 0xFF6AB042U;
 }
 
+SeedBiome mapCubiomesBiome(int id) {
+    switch (id) {
+        case deep_ocean:
+        case deep_frozen_ocean:
+        case deep_cold_ocean:
+        case deep_lukewarm_ocean:
+            return SeedBiome::DEEP_OCEAN;
+        case ocean:
+        case frozen_ocean:
+        case cold_ocean:
+        case lukewarm_ocean:
+        case warm_ocean:
+            return SeedBiome::OCEAN;
+        case river:
+        case frozen_river:
+            return SeedBiome::RIVER;
+        case beach:
+        case snowy_beach:
+        case stony_shore:
+            return SeedBiome::BEACH;
+        case meadow:
+            return SeedBiome::MEADOW;
+        case forest:
+        case flower_forest:
+        case birch_forest:
+        case old_growth_birch_forest:
+        case dark_forest:
+        case jungle:
+        case sparse_jungle:
+        case bamboo_jungle:
+            return SeedBiome::FOREST;
+        case taiga:
+        case snowy_taiga:
+        case old_growth_pine_taiga:
+        case old_growth_spruce_taiga:
+            return SeedBiome::TAIGA;
+        case cherry_grove:
+            return SeedBiome::CHERRY_GROVE;
+        case desert:
+        case savanna:
+        case savanna_plateau:
+        case windswept_savanna:
+            return SeedBiome::DESERT;
+        case badlands:
+        case eroded_badlands:
+        case wooded_badlands:
+            return SeedBiome::BADLANDS;
+        case snowy_plains:
+        case ice_spikes:
+        case grove:
+        case snowy_slopes:
+            return SeedBiome::SNOWY_PLAINS;
+        case jagged_peaks:
+        case frozen_peaks:
+        case stony_peaks:
+        case windswept_hills:
+            return SeedBiome::JAGGED_PEAKS;
+        default:
+            return SeedBiome::PLAINS;
+    }
+}
+
+int getCubiomesBiomeAt(int64_t seed, int32_t wx, int32_t wz) {
+    static std::mutex mtx;
+    static int64_t cachedSeed = 0;
+    static bool initialized = false;
+    static Generator g;
+
+    std::lock_guard<std::mutex> lock(mtx);
+    if (!initialized || cachedSeed != seed) {
+        setupGenerator(&g, MC_1_21, 0);
+        applySeed(&g, DIM_OVERWORLD, static_cast<uint64_t>(seed));
+        cachedSeed = seed;
+        initialized = true;
+    }
+    return getBiomeAt(&g, 4, wx >> 2, 64 >> 2, wz >> 2);
+}
+
 SeedBiome biomeAt(int64_t seed, SeedMode mode, int32_t wx, int32_t wz) {
+    if (mode == SeedMode::JAVA) {
+        return mapCubiomesBiome(getCubiomesBiomeAt(seed, wx, wz));
+    }
+
     double x = static_cast<double>(wx);
     double z = static_cast<double>(wz);
 
-    // Authentic Minecraft 1.20+ continentalness/temperature/humidity scale
-    double scale = (mode == SeedMode::JAVA) ? 0.0016 : 0.0018;
-    int64_t modeSalt = (mode == SeedMode::JAVA) ? 0x4A415641LL : 0x4D435045LL;
+    // MCPE (Bedrock) climate noise
+    double scale = 0.0018;
+    int64_t modeSalt = 0x4D435045LL;
 
     double cont = fbm2D(seed + modeSalt + 101L, x * scale, z * scale, 5);
     double eros = fbm2D(seed + modeSalt + 202L, x * (scale * 1.45), z * (scale * 1.45), 4);
